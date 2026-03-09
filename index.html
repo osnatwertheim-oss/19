@@ -1,0 +1,1322 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-title" content="FitTrack Pro"/>
+<title>⚡ FitTrack Pro</title>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;600;700;900&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body,#root{min-height:100%;background:#080f08}
+body{color:#ecfcec;font-family:'Heebo',sans-serif}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-thumb{background:#1a2e1a;border-radius:2px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+input,button,select{font-family:'Heebo',sans-serif}
+input:focus{outline:2px solid #84cc16;outline-offset:1px}
+.fade{animation:fadeUp .3s ease both}
+button:hover{opacity:.85}
+</style>
+</head>
+<body>
+<div id="root"><div style="display:flex;align-items:center;justify-content:center;height:100vh;color:#84cc16;font-family:Heebo,sans-serif">טוען…</div></div>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script>
+'use strict';
+const {useState,useEffect,useMemo,useCallback}=React;
+const h=React.createElement;
+
+// ── Colors ────────────────────────────────────────────────────────────────────
+const C={bg:"#080f08",card:"#0e1a0e",cardB:"#132213",lime:"#84cc16",limeD:"#4d7c0f",
+  text:"#ecfcec",muted:"#5a7a5a",border:"#1a2e1a",danger:"#ef4444"};
+
+// ── Storage ───────────────────────────────────────────────────────────────────
+const SK="fittrack_v4";
+const load=()=>{try{const r=localStorage.getItem(SK);return r?JSON.parse(r):null;}catch{return null;}};
+const save=d=>{try{localStorage.setItem(SK,JSON.stringify(d));}catch{}};
+const DEF={profile:null,plan:null,workouts:[],runs:[],runGoal:{target:'endurance',targetKm:0,runDays:3}};
+
+// ── Video IDs ─────────────────────────────────────────────────────────────────
+const VIDS={"סקוואט":"aclHkVaku9U","לחיצת חזה":"rT7DgCr-3pg","מושך לטים":"CAwf7n6Luuc",
+"כפיפות בטן":"MKmrqcoCZ-M","לחיצת כתפיים":"qEwKCR5JCog","דדליפט":"op9kVnSso6Q",
+"פלאנק":"ASdvSNKKEvY","ריצה":"kVnyY17VS9Y","בורפי":"dZgVxmf6jkA",
+"לאנג'":"QOVaHwm-Q6U","פושאפ":"IODxDxX7oi4","קרנצ'":"Xyd_fa5zoEU"};
+
+// ── Exercise database ────────────────────────────────────────────────────────
+// Each exercise: {name, group, gymOnly, bodyweight, sets, repsStr, weight, desc}
+// Groups: chest, back, shoulders, triceps, biceps, quads, hamstrings, glutes, calves, core
+const EXDB = {
+  // ── CHEST ──
+  "לחיצת חזה בבנץ'":  {g:"chest",  gym:true,  bw:false, desc:"לחיצה ישרה על ספסל — שריר חזה ראשי"},
+  "לחיצת חזה משופעת": {g:"chest",  gym:true,  bw:false, desc:"בנץ' משופע — פלג עליון של החזה"},
+  "פושאפ":             {g:"chest",  gym:false, bw:true,  desc:"לחיצת גוף — חזה, כתפיים, טריצפס"},
+  "פושאפ רחב":         {g:"chest",  gym:false, bw:true,  desc:"ידיים רחבות — דגש על חזה"},
+  "פלאי (Fly) בכבל":  {g:"chest",  gym:true,  bw:false, desc:"הפרדה בכבל — בידוד שריר חזה"},
+  // ── BACK ──
+  "מושך לטים":         {g:"back",   gym:true,  bw:false, desc:"משיכה לנמוך — גב רחב (Lat Pulldown)"},
+  "חתירה במוט":        {g:"back",   gym:true,  bw:false, desc:"Bent-Over Row — גב עמוק ורומבואידים"},
+  "חתירה בכבל":        {g:"back",   gym:true,  bw:false, desc:"Seated Row — גב עמוק + כיווץ מלא"},
+  "פולאפ / מתח":       {g:"back",   gym:false, bw:true,  desc:"מתח — גב רחב + פיתול"},
+  "חתירה בגומייה":     {g:"back",   gym:false, bw:false, desc:"גרסת בית לחתירה"},
+  // ── SHOULDERS ──
+  "לחיצת כתפיים":      {g:"shoulders",gym:true, bw:false,desc:"Overhead Press — דלתואיד קדמי ואמצעי"},
+  "הרמת צדדים":        {g:"shoulders",gym:true, bw:false,desc:"Lateral Raise — דלתואיד אמצעי"},
+  "הרמה קדמית":        {g:"shoulders",gym:true, bw:false,desc:"Front Raise — דלתואיד קדמי"},
+  "פייס פול":          {g:"shoulders",gym:true, bw:false,desc:"Face Pull — כתף אחורית + רוטטורים"},
+  "לחיצת כתפיים בגומייה":{g:"shoulders",gym:false,bw:false,desc:"OHP עם גומייה"},
+  // ── TRICEPS ──
+  "נסיקות (Dips)":     {g:"triceps",gym:false, bw:true,  desc:"Dips — טריצפס + חזה תחתון"},
+  "פשיטת מרפק בכבל":  {g:"triceps",gym:true,  bw:false, desc:"Tricep Pushdown — בידוד טריצפס"},
+  "לחיצת צרפתית":     {g:"triceps",gym:true,  bw:false, desc:"Skull Crusher — ראש ארוך של טריצפס"},
+  "פושאפ צר (Diamond)":{g:"triceps",gym:false, bw:true,  desc:"ידיים צרות — דגש על טריצפס"},
+  // ── BICEPS ──
+  "כפיפות מרפק (ביצפס)":{g:"biceps",gym:true, bw:false, desc:"Bicep Curl — כפיפה קלאסית"},
+  "כפיפת פטיש (Hammer)":{g:"biceps",gym:true, bw:false, desc:"Hammer Curl — ביצפס + פרונציה"},
+  "כפיפת גומייה":      {g:"biceps",gym:false, bw:false, desc:"Curl עם גומייה"},
+  // ── QUADS / LEGS ──
+  "סקוואט":            {g:"quads",  gym:false, bw:true,  desc:"סקוואט — ארבע ראשי + ישכן"},
+  "סקוואט עם מוט":    {g:"quads",  gym:true,  bw:false, desc:"Back Squat — עומס מלא על רגליים"},
+  "לג פרס":            {g:"quads",  gym:true,  bw:false, desc:"Leg Press — ארבע ראשי + ישכן"},
+  "כפיפת ברך (Leg Extension)":{g:"quads",gym:true,bw:false,desc:"בידוד ארבע ראשי"},
+  "לאנג' קדמי":        {g:"quads",  gym:false, bw:true,  desc:"לאנג' — ארבע ראשי, ישכן, יציבות"},
+  "לאנג' עם משקולות": {g:"quads",  gym:true,  bw:false, desc:"לאנג' עם משקולות — עומס מוגבר"},
+  // ── HAMSTRINGS / GLUTES ──
+  "דדליפט":            {g:"hamstrings",gym:true,bw:false, desc:"Deadlift — גב תחתון, ישכן, ביצפס ירך"},
+  "דדליפט רומני":      {g:"hamstrings",gym:true,bw:false, desc:"Romanian DL — ביצפס ירך + ישכן"},
+  "כפיפת ברך שכיבה":  {g:"hamstrings",gym:true,bw:false, desc:"Leg Curl — ביצפס ירך בבידוד"},
+  "גשר ישכן (Hip Thrust)":{g:"glutes",gym:true,bw:false, desc:"Hip Thrust — הפעלה מקסימלית של ישכן"},
+  "גשר ישכן בגוף":     {g:"glutes", gym:false, bw:true,  desc:"Glute Bridge — ישכן + גב תחתון"},
+  "כיכר (Step-Up)":    {g:"glutes", gym:false, bw:true,  desc:"Step-Up — ישכן + ארבע ראשי"},
+  // ── CALVES ──
+  "עלייה על קצות האצבעות":{g:"calves",gym:false,bw:true, desc:"Calf Raise — תאומים + סולאוס"},
+  "עלייה על קצות במכשיר":{g:"calves",gym:true, bw:false, desc:"Standing/Seated Calf Raise"},
+};
+
+// Build 8-exercise full-body session covering all major muscle groups
+function buildFullBody(gym, goal, sets, reps, rest, variant) {
+  // variant A or B — different exercises for variety
+  const w = (name) => {
+    const e = EXDB[name];
+    if(!e) return {name, sets, reps, weight: "משקל גוף", rest};
+    const bw = e.bw || !gym;
+    return {name, sets, reps, weight: bw ? "משקל גוף" : (goal==="mass"?"בהתאם לרמה":"בהתאם לרמה"), rest, desc: e.desc};
+  };
+  if(gym) {
+    return variant === "A" ? [
+      w("סקוואט עם מוט"),       // quads+glutes
+      w("לחיצת חזה בבנץ'"),     // chest
+      w("דדליפט רומני"),         // hamstrings+glutes
+      w("מושך לטים"),            // back
+      w("לחיצת כתפיים"),        // shoulders
+      w("לג פרס"),               // quads (secondary)
+      w("פשיטת מרפק בכבל"),     // triceps
+      w("כפיפות מרפק (ביצפס)"), // biceps
+    ] : [
+      w("גשר ישכן (Hip Thrust)"), // glutes
+      w("לחיצת חזה משופעת"),      // chest upper
+      w("דדליפט"),                // hamstrings+back
+      w("חתירה במוט"),            // back
+      w("הרמת צדדים"),           // shoulders
+      w("לאנג' עם משקולות"),     // quads+glutes
+      w("לחיצת צרפתית"),         // triceps
+      w("כפיפת פטיש (Hammer)"),  // biceps
+    ];
+  } else {
+    return variant === "A" ? [
+      w("סקוואט"),               // quads+glutes
+      w("פושאפ"),                // chest+triceps
+      w("לאנג' קדמי"),          // quads+glutes (unilateral)
+      w("פולאפ / מתח"),         // back+biceps
+      w("גשר ישכן בגוף"),       // glutes+hamstrings
+      w("לחיצת כתפיים בגומייה"),// shoulders
+      w("נסיקות (Dips)"),       // triceps+chest
+      w("עלייה על קצות האצבעות"),// calves
+    ] : [
+      w("לאנג' קדמי"),          // quads
+      w("פושאפ רחב"),           // chest
+      w("כיכר (Step-Up)"),      // glutes+quads
+      w("חתירה בגומייה"),       // back
+      w("גשר ישכן בגוף"),       // glutes
+      w("פושאפ צר (Diamond)"),  // triceps
+      w("כפיפת גומייה"),        // biceps
+      w("עלייה על קצות האצבעות"),// calves
+    ];
+  }
+}
+
+// Build split session (3+ days) — targeted muscle groups, still 8 exercises
+function buildSplitSession(gym, goal, sets, reps, rest, type) {
+  const w = (name) => {
+    const e = EXDB[name];
+    const bw = e ? (e.bw || !gym) : true;
+    return {name, sets, reps, weight: bw ? "משקל גוף" : "בהתאם לרמה", rest, desc: e?.desc||""};
+  };
+  if(type === "push") {
+    return gym ? [
+      w("לחיצת חזה בבנץ'"),     // chest
+      w("לחיצת חזה משופעת"),    // chest upper
+      w("לחיצת כתפיים"),        // shoulders
+      w("הרמת צדדים"),          // shoulders
+      w("פלאי (Fly) בכבל"),     // chest isolation
+      w("פייס פול"),             // rear delt
+      w("פשיטת מרפק בכבל"),     // triceps
+      w("לחיצת צרפתית"),        // triceps
+    ] : [
+      w("פושאפ"),
+      w("פושאפ רחב"),
+      w("לחיצת כתפיים בגומייה"),
+      w("הרמת צדדים"),
+      w("נסיקות (Dips)"),
+      w("פושאפ צר (Diamond)"),
+      w("הרמה קדמית"),
+      w("עלייה על קצות האצבעות"),
+    ];
+  } else if(type === "pull") {
+    return gym ? [
+      w("מושך לטים"),
+      w("חתירה במוט"),
+      w("חתירה בכבל"),
+      w("פולאפ / מתח"),
+      w("הרמת צדדים"),           // rear delt
+      w("פייס פול"),
+      w("כפיפות מרפק (ביצפס)"),
+      w("כפיפת פטיש (Hammer)"),
+    ] : [
+      w("פולאפ / מתח"),
+      w("חתירה בגומייה"),
+      w("כפיפת גומייה"),
+      w("כפיפת פטיש (Hammer)"),
+      w("פושאפ"),                 // back stabilizer
+      w("גשר ישכן בגוף"),        // posterior chain
+      w("עלייה על קצות האצבעות"),
+      w("לאנג' קדמי"),
+    ];
+  } else { // legs
+    return gym ? [
+      w("סקוואט עם מוט"),
+      w("דדליפט רומני"),
+      w("לג פרס"),
+      w("לאנג' עם משקולות"),
+      w("כפיפת ברך שכיבה"),
+      w("כפיפת ברך (Leg Extension)"),
+      w("גשר ישכן (Hip Thrust)"),
+      w("עלייה על קצות במכשיר"),
+    ] : [
+      w("סקוואט"),
+      w("לאנג' קדמי"),
+      w("כיכר (Step-Up)"),
+      w("גשר ישכן בגוף"),
+      w("דדליפט"),
+      w("עלייה על קצות האצבעות"),
+      w("סקוואט"),               // repeat for volume
+      w("לאנג' קדמי"),
+    ];
+  }
+}
+
+// ── Plan generator ─────────────────────────────────────────────────────────────
+function genPlan(p){
+  const bmi=p.weight/((p.height/100)**2);
+  const gym=p.equipment==="gym",beg=p.fitnessLevel==="beginner",adv=p.fitnessLevel==="advanced";
+  const dn=parseInt(p.days);
+  const goals=Array.isArray(p.goal)?p.goal:[p.goal];
+  const hasRun=goals.includes("run"),hasStrength=goals.some(g=>["mass","strength","lose"].includes(g));
+  const strengthGoal=goals.find(g=>["mass","strength","lose"].includes(g))||"strength";
+  const sets=beg?3:adv?5:4;
+  const reps=strengthGoal==="mass"?"6-8":strengthGoal==="strength"?"4-6":strengthGoal==="lose"?"15-20":"10-12";
+  const rest=strengthGoal==="mass"?90:strengthGoal==="lose"?30:60;
+
+  const runSess=[
+    {n:"ריצה קלה",d:beg?20:adv?40:30,i:"קל"},
+    {n:"אינטרוולים",d:beg?25:adv?45:35,i:"גבוה"},
+    {n:"ריצה ארוכה",d:beg?30:adv?60:45,i:"בינוני"},
+    {n:"טמפו",d:beg?25:adv?50:40,i:"גבוה-בינוני"}
+  ];
+  const mkRun=i=>({type:"ריצה",session:runSess[i%runSess.length],exercises:[]});
+
+  const dN=["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
+  let daySlots=[];
+
+  if(hasRun&&!hasStrength){
+    ["ראשון","שני","שלישי","רביעי","חמישי","שישי"].slice(0,dn).forEach((day,i)=>
+      daySlots.push({day,...mkRun(i)}));
+  } else {
+    // Determine strength days (and run days if mixed)
+    const totalDays=Math.min(dn,6);
+    const runDays=hasRun?Math.max(1,Math.floor(totalDays/3)):0;
+    const strDays=totalDays-runDays;
+
+    // Build strength sessions
+    let strSessions=[];
+    if(strDays<=2){
+      // Full-body A + B — covers all muscles twice
+      strSessions=[
+        {type:"כוח",label:"גוף מלא A — כל קבוצות השרירים",exercises:buildFullBody(gym,strengthGoal,sets,reps,rest,"A")},
+        {type:"כוח",label:"גוף מלא B — כל קבוצות השרירים",exercises:buildFullBody(gym,strengthGoal,sets,reps,rest,"B")},
+      ].slice(0,strDays);
+    } else if(strDays===3){
+      strSessions=[
+        {type:"כוח",label:"דחיפה — חזה / כתפיים / טריצפס",exercises:buildSplitSession(gym,strengthGoal,sets,reps,rest,"push")},
+        {type:"כוח",label:"משיכה — גב / ביצפס / כתף אחורית",exercises:buildSplitSession(gym,strengthGoal,sets,reps,rest,"pull")},
+        {type:"כוח",label:"רגליים — ארבע ראשי / ביצפס ירך / ישכן",exercises:buildSplitSession(gym,strengthGoal,sets,reps,rest,"legs")},
+      ];
+    } else if(strDays===4){
+      strSessions=[
+        {type:"כוח",label:"גוף מלא A",exercises:buildFullBody(gym,strengthGoal,sets,reps,rest,"A")},
+        {type:"כוח",label:"דחיפה — חזה / כתפיים / טריצפס",exercises:buildSplitSession(gym,strengthGoal,sets,reps,rest,"push")},
+        {type:"כוח",label:"גוף מלא B",exercises:buildFullBody(gym,strengthGoal,sets,reps,rest,"B")},
+        {type:"כוח",label:"משיכה + רגליים",exercises:[
+          ...buildSplitSession(gym,strengthGoal,sets,reps,rest,"pull").slice(0,4),
+          ...buildSplitSession(gym,strengthGoal,sets,reps,rest,"legs").slice(0,4),
+        ]},
+      ];
+    } else {
+      strSessions=[
+        {type:"כוח",label:"גוף מלא A",exercises:buildFullBody(gym,strengthGoal,sets,reps,rest,"A")},
+        {type:"כוח",label:"דחיפה — חזה / כתפיים / טריצפס",exercises:buildSplitSession(gym,strengthGoal,sets,reps,rest,"push")},
+        {type:"כוח",label:"רגליים A",exercises:buildSplitSession(gym,strengthGoal,sets,reps,rest,"legs")},
+        {type:"כוח",label:"משיכה — גב / ביצפס",exercises:buildSplitSession(gym,strengthGoal,sets,reps,rest,"pull")},
+        {type:"כוח",label:"גוף מלא B",exercises:buildFullBody(gym,strengthGoal,sets,reps,rest,"B")},
+      ].slice(0,strDays);
+    }
+
+    // Interleave with run days
+    const pattern=[];
+    let si=0,ri=0;
+    while(pattern.length<totalDays){
+      if(si<strSessions.length&&(ri>=runDays||(si-ri)<2)){pattern.push({kind:"str",idx:si});si++;}
+      else if(ri<runDays){pattern.push({kind:"run",idx:ri});ri++;}
+      else break;
+    }
+    pattern.forEach((slot,i)=>{
+      const d=dN[Math.floor(i*(6/Math.max(totalDays-1,1)))];
+      if(slot.kind==="str") daySlots.push({day:d,...strSessions[slot.idx]});
+      else daySlots.push({day:d,...mkRun(slot.idx)});
+    });
+  }
+
+  const tips=[];
+  if(bmi>25)tips.push("שלב 10-15 דק' הליכה מהירה בסוף כל אימון");
+  if(bmi<18.5)tips.push("הקפד על 5-6 ארוחות קטנות ביום לעלייה במסה");
+  if(p.age>50)tips.push("הוסף 10 דק' חימום מורחב לפני כל אימון");
+  if(beg)tips.push("נוח לפחות יום בין אימוני כוח — השרירים גדלים בזמן המנוחה");
+  if(hasStrength&&hasRun)tips.push("בתוכנית משולבת — שמור/י על יום מנוחה בין ריצה לאימון כוח");
+  if(strengthGoal==="mass")tips.push('אכול 1.6-2.2 גרם חלבון לכל ק"ג משקל גוף ביום');
+  if(strengthGoal==="lose")tips.push('גרעון קלורי של 300-500 קק"ל ביום לירידה בריאה');
+  tips.push("הוסף/י אימון Core מהלשונית 🔥 Core בכל יום אימון כוח — 10-15 דקות בסוף");
+  return{schedule:daySlots,tips,bmi:bmi.toFixed(1),rest};
+}
+
+// ── Device scanner types ──────────────────────────────────────────────────────
+const DTYPES=[{id:"any",icon:"🔍",label:"אוטומטי"},{id:"watch",icon:"⌚",label:"שעון GPS"},
+  {id:"app",icon:"📱",label:"אפליקציה"},{id:"treadmill",icon:"🏃",label:"הליכון"},
+  {id:"bike",icon:"🚴",label:"אופניים"},{id:"rowing",icon:"🚣",label:"חתירה"},
+  {id:"elliptical",icon:"🔄",label:"אליפטיקל"},{id:"gym",icon:"💪",label:"מכשיר כושר"}];
+const DHINTS={any:"זהה את סוג המכשיר ואז ",watch:"זוהי תמונה משעון GPS/כושר. ",
+  app:"זוהי צילום מסך מאפליקציית ריצה. ",treadmill:"זוהי תמונה של הליכון. המר מיילים לק\"מ. ",
+  bike:"זוהי תמונה ממחשב אופניים/Peloton. ",rowing:"זוהי תמונה ממכשיר חתירה. מרחק במטרים — המר לק\"מ. ",
+  elliptical:"זוהי תמונה ממכשיר אליפטיקל. ",gym:"זוהי תמונה ממסך מכשיר כושר. "};
+
+// ── Simple SVG line chart ─────────────────────────────────────────────────────
+function LineChartSVG({data,dataKey,color,yLabel,reversed,tickFmt}){
+  if(!data||data.length<2)return h("p",{style:{color:C.muted,textAlign:"center",padding:"18px 0",fontSize:12}},"נדרשים לפחות 2 נקודות נתונים");
+  const vals=data.map(d=>d[dataKey]);
+  const W=320,H=160,pad={t:10,r:10,b:30,l:40};
+  const iW=W-pad.l-pad.r,iH=H-pad.t-pad.b;
+  const minV=Math.min(...vals),maxV=Math.max(...vals);
+  const range=maxV-minV||1;
+  const xOf=i=>(i/(data.length-1))*iW;
+  const yOf=v=>reversed?((v-minV)/range)*iH:(1-(v-minV)/range)*iH;
+  const pts=data.map((d,i)=>`${xOf(i)},${yOf(d[dataKey])}`).join(" ");
+  const ticks=5;
+  return h("div",{style:{overflowX:"auto"}},
+    h("svg",{viewBox:`0 0 ${W} ${H}`,width:"100%",style:{display:"block"}},
+      Array.from({length:ticks+1},(_,i)=>i).map(i=>{
+        const y=pad.t+(i/ticks)*iH;
+        const val=reversed?maxV-(i/ticks)*range:minV+(1-i/ticks)*range;
+        return h("g",{key:i},
+          h("line",{x1:pad.l,y1:y,x2:pad.l+iW,y2:y,stroke:C.border,strokeDasharray:"3,3"}),
+          h("text",{x:pad.l-4,y:y+4,textAnchor:"end",fill:C.muted,fontSize:13},
+            tickFmt?tickFmt(val):val.toFixed(1))
+        );
+      }),
+      [0,Math.floor((data.length-1)/2),data.length-1].map(i=>
+        h("text",{key:i,x:pad.l+xOf(i),y:H-4,textAnchor:"middle",fill:C.muted,fontSize:13},
+          data[i].date||data[i]["שבוע"]||"")
+      ),
+      h("g",{transform:`translate(${pad.l},${pad.t})`},
+        h("polyline",{points:pts,fill:"none",stroke:color||C.lime,strokeWidth:2.5,strokeLinejoin:"round"}),
+        data.map((d,i)=>h("circle",{key:i,cx:xOf(i),cy:yOf(d[dataKey]),r:3.5,fill:color||C.lime,stroke:C.card,strokeWidth:2}))
+      )
+    )
+  );
+}
+
+// ── Simple SVG bar chart ──────────────────────────────────────────────────────
+function BarChartSVG({data}){
+  if(!data||!data.length)return h("p",{style:{color:C.muted,textAlign:"center",padding:"18px 0",fontSize:12}},"אין נתונים עדיין");
+  const W=320,H=180,pad={t:10,r:10,b:30,l:30};
+  const iW=W-pad.l-pad.r,iH=H-pad.t-pad.b;
+  const maxV=Math.max(...data.map(d=>d["כוח"]+d["ריצות"]))||1;
+  const bW=Math.max(8,iW/data.length*0.6);
+  const gap=iW/data.length;
+  return h("div",{style:{overflowX:"auto"}},
+    h("svg",{viewBox:`0 0 ${W} ${H}`,width:"100%",style:{display:"block"}},
+      [0,1,2].map(i=>{
+        const y=pad.t+(i/2)*iH;
+        return h("line",{key:i,x1:pad.l,y1:y,x2:pad.l+iW,y2:y,stroke:C.border,strokeDasharray:"3,3"});
+      }),
+      data.map((d,i)=>{
+        const x=pad.l+i*gap+gap/2-bW/2;
+        const tot=d["כוח"]+d["ריצות"];
+        const h1=(d["כוח"]/maxV)*iH,h2=(d["ריצות"]/maxV)*iH;
+        return h("g",{key:i},
+          h("rect",{x,y:pad.t+iH-(h1+h2),width:bW,height:h1,fill:C.lime,rx:2}),
+          h("rect",{x,y:pad.t+iH-h2,width:bW,height:h2,fill:"#6366f1",rx:2}),
+          h("text",{x:x+bW/2,y:H-4,textAnchor:"middle",fill:C.muted,fontSize:13},d["שבוע"])
+        );
+      })
+    ),
+    h("div",{style:{display:"flex",gap:12,justifyContent:"center",marginTop:6}},
+      h("span",{style:{fontSize:13,color:C.lime}},"■ כוח"),
+      h("span",{style:{fontSize:13,color:"#6366f1"}},"■ ריצות")
+    )
+  );
+}
+
+// ── UI atoms ──────────────────────────────────────────────────────────────────
+const Card=({ch,style={}})=>h("div",{className:"fade",style:{background:C.card,border:`1px solid ${C.border}`,borderRadius:16,padding:20,marginBottom:14,...style}},ch);
+const CH=({t})=>h("h2",{style:{margin:"0 0 3px",fontSize:15,fontWeight:700,color:C.lime}},t);
+const CSub=({t})=>h("p",{style:{margin:"0 0 10px",fontSize:12,color:C.muted}},t);
+const Lbl=({t})=>h("label",{style:{display:"block",fontSize:11,color:C.muted,marginBottom:5,fontWeight:600,textTransform:"uppercase",letterSpacing:.5}},t);
+const Fld=({label,ch,style={}})=>h("div",{style:{marginBottom:12,...style}},h(Lbl,{t:label}),ch);
+const Inp=({large,sx={},...p})=>h("input",{style:{width:"100%",background:"#060f06",border:`1px solid ${C.border}`,borderRadius:9,padding:large?"11px 13px":"9px 11px",color:C.text,fontSize:15,...sx},...p});
+const BtnP=({t,style={},dis,...p})=>h("button",{disabled:dis,style:{width:"100%",background:dis?C.border:C.lime,color:dis?C.muted:"#0a0f0a",border:"none",borderRadius:11,padding:"13px",fontWeight:900,fontSize:16,cursor:dis?"not-allowed":"pointer",...style},...p},t);
+const BtnS=({t,...p})=>h("button",{style:{flex:1,background:"transparent",color:C.lime,border:`1px solid ${C.lime}`,borderRadius:11,padding:"11px",fontWeight:700,fontSize:15,cursor:"pointer"},...p},t);
+const Chip=({on,t,...p})=>h("button",{style:{background:on?C.limeD:"transparent",border:`1px solid ${on?C.lime:C.border}`,color:on?C.lime:C.muted,borderRadius:20,padding:"5px 10px",cursor:"pointer",fontSize:13,fontWeight:on?700:400,transition:"all .15s"},...p},t);
+const SBox=({label,val,color})=>h("div",{style:{background:C.cardB,border:`1px solid ${C.border}`,borderRadius:9,padding:"9px 8px",textAlign:"center"}},
+  h("div",{style:{fontSize:13,color:C.muted,marginBottom:2}},label),
+  h("div",{style:{fontSize:16,fontWeight:700,color:color||C.lime}},val));
+
+// ── ProfileTab ────────────────────────────────────────────────────────────────
+function ProfileTab({data,persist,go}){
+  const init=data.profile||{name:"",age:"",gender:"",height:"",weight:"",fitnessLevel:"",goal:"",days:"",equipment:""};
+  const [f,setF]=useState(init);
+  const [done,setDone]=useState(false);
+  const ss=(k,v)=>setF(x=>({...x,[k]:v}));
+  const bmiV=f.height&&f.weight?(+f.weight/((+f.height/100)**2)):null;
+  const bmi=bmiV?.toFixed(1);
+  const bc=!bmi?C.muted:bmi<18.5?"#f59e0b":bmi<25?C.lime:bmi<30?"#f97316":"#ef4444";
+  const bl=!bmi?"":bmi<18.5?"תת-משקל":bmi<25?"תקין ✓":bmi<30?"עודף משקל":"השמנה";
+  const ok=f.age&&f.gender&&f.height&&f.weight&&f.fitnessLevel&&f.goal?.length&&f.days&&f.equipment;
+  const doSave=()=>{if(!ok)return;const plan=genPlan({...f,age:+f.age,height:+f.height,weight:+f.weight});persist({...data,profile:f,plan});setDone(true);setTimeout(()=>{setDone(false);go();},1200);};
+  const Chips=({field,opts,multi})=>h("div",{style:{display:"flex",gap:6,flexWrap:"wrap"}},opts.map(o=>{
+    const on=multi?(f[field]||[]).includes(o.v):f[field]===o.v;
+    const toggle=()=>{if(multi){const cur=f[field]||[];ss(field,on?cur.filter(x=>x!==o.v):[...cur,o.v]);}else ss(field,o.v);};
+    return h(Chip,{key:o.v,on,t:o.l,onClick:toggle});
+  }));
+  return h(Card,{ch:[
+    h(CH,{key:"h",t:"👤 פרופיל אישי"}),
+    h(CSub,{key:"s",t:"מלאי את הפרטים ואבנה לך תוכנית מותאמת אישית"}),
+    h(Fld,{key:"nm",label:"שם (אופציונלי)",ch:h(Inp,{large:true,placeholder:"השם שלך",value:f.name,onChange:e=>ss("name",e.target.value)})}),
+    h("div",{key:"row1",style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}},
+      h(Fld,{label:"גיל",ch:h(Inp,{large:true,type:"number",placeholder:"25",value:f.age,onChange:e=>ss("age",e.target.value)})}),
+      h(Fld,{label:"מין",ch:h(Chips,{field:"gender",opts:[{v:"female",l:"♀ נקבה"},{v:"male",l:"♂ זכר"}]})})
+    ),
+    h("div",{key:"row2",style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}},
+      h(Fld,{label:'גובה (ס"מ)',ch:h(Inp,{large:true,type:"number",placeholder:"165",value:f.height,onChange:e=>ss("height",e.target.value)})}),
+      h(Fld,{label:'משקל (ק"ג)',ch:h(Inp,{large:true,type:"number",step:".5",placeholder:"65",value:f.weight,onChange:e=>ss("weight",e.target.value)})})
+    ),
+    bmi&&h("div",{key:"bmi",style:{background:C.cardB,border:`1px solid ${bc}`,borderRadius:10,padding:"10px 13px",marginBottom:12}},
+      h("div",{style:{display:"flex",justifyContent:"space-between",marginBottom:5}},
+        h("span",{style:{color:bc,fontWeight:700}},"BMI: "+bmi),h("span",{style:{color:bc,fontSize:16}},bl)),
+      h("div",{style:{height:5,background:C.border,borderRadius:99,overflow:"hidden"}},
+        h("div",{style:{height:"100%",borderRadius:99,background:bc,width:Math.min(100,((+bmi-10)/30)*100)+"%"}}))),
+    h(Fld,{key:"fl",label:"רמת כושר",ch:h(Chips,{field:"fitnessLevel",opts:[{v:"beginner",l:"🌱 מתחיל/ת"},{v:"intermediate",l:"💪 בינוני"},{v:"advanced",l:"🔥 מתקדם/ת"}]})}),
+    h(Fld,{key:"gl",label:"מטרת האימון (אפשר לבחור יותר מאחת)",ch:h(Chips,{field:"goal",multi:true,opts:[{v:"lose",l:"⬇️ ירידה במשקל"},{v:"mass",l:"💪 עלייה במסה"},{v:"strength",l:"🏋️ כוח"},{v:"run",l:"🏃 ריצה"}]})}),
+    h(Fld,{key:"dy",label:"ימי אימון",ch:h(Chips,{field:"days",opts:[{v:"2",l:"2 ימים"},{v:"3",l:"3 ימים"},{v:"4",l:"4 ימים"},{v:"5",l:"5 ימים"}]})}),
+    h(Fld,{key:"eq",label:"ציוד זמין",ch:h(Chips,{field:"equipment",opts:[{v:"none",l:"🏠 ללא ציוד"},{v:"home",l:"🪑 ציוד בסיסי"},{v:"gym",l:"🏋️ חדר כושר"}]})}),
+    h(BtnP,{key:"btn",t:done?"✓ התוכנית נוצרה! עובר…":"🚀 בנה תוכנית אישית",style:{marginTop:8},dis:!ok,onClick:doSave})
+  ]});
+}
+
+// ── Group labels & colors ─────────────────────────────────────────────────────
+const GROUP_META={
+  chest:     {he:"חזה",       color:"#f97316"},
+  back:      {he:"גב",        color:"#6366f1"},
+  shoulders: {he:"כתפיים",    color:"#22d3ee"},
+  triceps:   {he:"טריצפס",    color:"#84cc16"},
+  biceps:    {he:"ביצפס",     color:"#a855f7"},
+  quads:     {he:"ארבע ראשי", color:"#facc15"},
+  hamstrings:{he:"ביצפס ירך", color:"#f43f5e"},
+  glutes:    {he:"ישכן",      color:"#fb923c"},
+  calves:    {he:"שוקיים",    color:"#34d399"},
+  core:      {he:"ליבה",      color:"#e879f9"},
+};
+
+function ExTag({name}){
+  var e=EXDB[name];
+  if(!e)return null;
+  var g=GROUP_META[e.g];
+  if(!g)return null;
+  return h("span",{style:{fontSize:11,background:g.color+"22",color:g.color,borderRadius:4,padding:"1px 6px",marginLeft:4,flexShrink:0}},g.he);
+}
+
+function CustomPlanBuilder({profile,onSave,onCancel}){
+  var gym=!!(profile&&profile.equipment==="gym");
+  var beg=!!(profile&&profile.fitnessLevel==="beginner");
+  var adv=!!(profile&&profile.fitnessLevel==="advanced");
+  var defSets=beg?3:adv?5:4;
+  var goalsArr=profile&&Array.isArray(profile.goal)?profile.goal:(profile&&profile.goal?[profile.goal]:["strength"]);
+  var sGoal=goalsArr.find(function(g){return g==="mass"||g==="strength"||g==="lose";})||"strength";
+  var defReps=sGoal==="mass"?"6-8":sGoal==="strength"?"4-6":sGoal==="lose"?"15-20":"10-12";
+  var defRest=sGoal==="mass"?90:sGoal==="lose"?30:60;
+  var numDays=Math.max(1,Math.min(6,parseInt(profile&&profile.days)||3));
+  var DAYS_HE=["ראשון","שני","שלישי","רביעי","חמישי","שישי"];
+
+  var initSess=[];
+  for(var di=0;di<numDays;di++){
+    initSess.push({day:DAYS_HE[di],label:"אימון "+(di+1),exercises:[]});
+  }
+
+  var stSess=useState(initSess);
+  var sessions=stSess[0];
+  var setSessions=stSess[1];
+
+  var stDay=useState(0);
+  var activeDay=stDay[0];
+  var setActiveDay=stDay[1];
+
+  var stGrp=useState("all");
+  var filterGrp=stGrp[0];
+  var setFilterGrp=stGrp[1];
+
+  var stSearch=useState("");
+  var search=stSearch[0];
+  var setSearch=stSearch[1];
+
+  var dayIdx=Math.max(0,Math.min(activeDay,sessions.length-1));
+  var curSess=sessions[dayIdx]||{day:"",label:"",exercises:[]};
+
+  var filtered=[];
+  var allNames=Object.keys(EXDB);
+  for(var ni=0;ni<allNames.length;ni++){
+    var n=allNames[ni];
+    var ex=EXDB[n];
+    if(filterGrp!=="all"&&ex.g!==filterGrp)continue;
+    if(search.length>0&&n.indexOf(search)===-1)continue;
+    filtered.push(n);
+  }
+
+  function addEx(name){
+    var e=EXDB[name];
+    var w=e&&(e.bw||!gym)?"משקל גוף":"בהתאם לרמה";
+    var desc=e?e.desc:"";
+    setSessions(function(prev){
+      return prev.map(function(s,si){
+        if(si!==dayIdx)return s;
+        var already=s.exercises.some(function(x){return x.name===name;});
+        if(already)return s;
+        return {day:s.day,label:s.label,exercises:s.exercises.concat([{name:name,sets:defSets,reps:defReps,weight:w,rest:defRest,desc:desc}])};
+      });
+    });
+  }
+
+  function delEx(ei){
+    setSessions(function(prev){
+      return prev.map(function(s,si){
+        if(si!==dayIdx)return s;
+        return {day:s.day,label:s.label,exercises:s.exercises.filter(function(_,j){return j!==ei;})};
+      });
+    });
+  }
+
+  function moveEx(ei,dir){
+    setSessions(function(prev){
+      return prev.map(function(s,si){
+        if(si!==dayIdx)return s;
+        var arr=s.exercises.slice();
+        var sw=ei+dir;
+        if(sw<0||sw>=arr.length)return s;
+        var t=arr[ei];arr[ei]=arr[sw];arr[sw]=t;
+        return {day:s.day,label:s.label,exercises:arr};
+      });
+    });
+  }
+
+  function setLabel(v){
+    setSessions(function(prev){
+      return prev.map(function(s,si){
+        if(si!==dayIdx)return s;
+        return {day:s.day,label:v,exercises:s.exercises};
+      });
+    });
+  }
+
+  function save(){
+    var sched=sessions.map(function(s){return {day:s.day,label:s.label,type:"כוח",exercises:s.exercises};});
+    var bmiN=profile&&profile.weight&&profile.height?(+profile.weight/Math.pow(+profile.height/100,2)).toFixed(1):"25";
+    onSave({schedule:sched,tips:["תוכנית אישית — בנויה על ידך"],bmi:bmiN,rest:defRest});
+  }
+
+  var S={
+    card:{background:C.card,border:"1px solid "+C.border,borderRadius:14,padding:16,marginBottom:12},
+    row:{display:"flex",alignItems:"center",gap:8},
+    btn:function(on,col){return {background:on?(col||C.limeD):"transparent",border:"1px solid "+(on?(col||C.lime):C.border),color:on?(col||C.lime):C.muted,borderRadius:8,padding:"6px 12px",cursor:"pointer",fontSize:12,fontWeight:on?700:400};},
+    iconBtn:function(col){return {background:"transparent",border:"1px solid "+(col||C.border),color:col||C.muted,borderRadius:6,padding:"3px 8px",cursor:"pointer",fontSize:12};},
+    bigBtn:function(primary){return {width:"100%",background:primary?C.lime:"transparent",color:primary?"#0a0f0a":C.lime,border:"1px solid "+C.lime,borderRadius:11,padding:"12px",fontWeight:700,fontSize:14,cursor:"pointer",marginBottom:8};}
+  };
+
+  return h("div",{style:{paddingBottom:20}},
+    h("div",{style:S.card},
+      h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}},
+        h("strong",{style:{fontSize:15,color:C.lime}},"🛠 תוכנית אישית"),
+        h("button",{onClick:onCancel,style:{background:"transparent",border:"1px solid "+C.border,color:C.muted,borderRadius:7,padding:"5px 10px",cursor:"pointer",fontSize:12}},"✕ חזור")),
+      h("p",{style:{color:C.muted,fontSize:12,margin:0}},"בחר/י יום ← הוסף/י תרגילים מהמאגר")),
+
+    h("div",{style:S.card},
+      h("div",{style:{display:"flex",gap:6,flexWrap:"wrap",marginBottom:12}},
+        sessions.map(function(s,i){
+          var on=i===dayIdx;
+          return h("button",{key:i,onClick:function(){setActiveDay(i);},style:S.btn(on)},
+            s.day+" ("+s.exercises.length+")");
+        })),
+      h("input",{value:curSess.label,onChange:function(ev){setLabel(ev.target.value);},placeholder:"שם האימון",
+        style:{width:"100%",background:"#060f06",border:"1px solid "+C.border,borderRadius:8,padding:"8px 10px",color:C.text,fontSize:13,marginBottom:10,boxSizing:"border-box"}}),
+      curSess.exercises.length===0
+        ? h("p",{style:{color:C.muted,fontSize:12,textAlign:"center",padding:"10px 0",margin:0}},"הוסף/י תרגילים מהמאגר למטה")
+        : h("div",null,
+            curSess.exercises.map(function(ex,j){
+              return h("div",{key:j,style:{borderBottom:"1px solid "+C.border,padding:"7px 0"}},
+                h("div",{style:{display:"flex",alignItems:"center",gap:4,marginBottom:3}},
+                  h(ExTag,{name:ex.name}),
+                  h("span",{style:{fontSize:13,fontWeight:600,flex:1}},ex.name),
+                  h("div",{style:{display:"flex",gap:4}},
+                    j>0&&h("button",{onClick:function(){moveEx(j,-1);},style:S.iconBtn()},"↑"),
+                    j<curSess.exercises.length-1&&h("button",{onClick:function(){moveEx(j,1);},style:S.iconBtn()},"↓"),
+                    h("button",{onClick:function(){delEx(j);},style:S.iconBtn(C.danger)},"✕"))),
+                h("span",{style:{fontSize:11,color:C.muted}},ex.sets+"×"+ex.reps+" · "+ex.weight));
+            }))),
+
+    h("div",{style:S.card},
+      h("strong",{style:{fontSize:14,color:C.lime,display:"block",marginBottom:10}},"📦 מאגר תרגילים"),
+      h("input",{placeholder:"חיפוש...",value:search,onChange:function(ev){setSearch(ev.target.value);},
+        style:{width:"100%",background:"#060f06",border:"1px solid "+C.border,borderRadius:8,padding:"8px 10px",color:C.text,fontSize:13,marginBottom:8,boxSizing:"border-box"}}),
+      h("div",{style:{display:"flex",gap:5,flexWrap:"wrap",marginBottom:10}},
+        ["all"].concat(Object.keys(GROUP_META)).map(function(g){
+          var meta=GROUP_META[g];
+          var col=meta?meta.color:C.lime;
+          var label=meta?meta.he:"הכל";
+          return h("button",{key:g,onClick:function(){setFilterGrp(g);},
+            style:{background:filterGrp===g?col+"33":"transparent",border:"1px solid "+(filterGrp===g?col:C.border),
+              color:filterGrp===g?col:C.muted,borderRadius:14,padding:"4px 10px",cursor:"pointer",fontSize:11,fontWeight:filterGrp===g?700:400}},
+            label);
+        })),
+      filtered.length===0
+        ? h("p",{style:{color:C.muted,fontSize:12,textAlign:"center",padding:10,margin:0}},"לא נמצאו תרגילים")
+        : h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6,maxHeight:320,overflowY:"auto"}},
+            filtered.map(function(name){
+              var e=EXDB[name];
+              var meta=GROUP_META[e.g]||{color:C.lime,he:""};
+              var inDay=curSess.exercises.some(function(x){return x.name===name;});
+              return h("button",{key:name,onClick:function(){addEx(name);},
+                style:{background:inDay?"#0a2e0a":"#060f06",border:"1px solid "+(inDay?C.lime:C.border),
+                  borderRadius:9,padding:"8px",textAlign:"right",cursor:inDay?"default":"pointer",opacity:inDay?0.5:1}},
+                h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:2}},
+                  h("span",{style:{fontSize:13,fontWeight:600,color:inDay?C.lime:C.text}},name+(inDay?" ✓":"")),
+                  h("span",{style:{fontSize:10,background:meta.color+"22",color:meta.color,borderRadius:3,padding:"1px 5px"}},meta.he)),
+                h("p",{style:{fontSize:11,color:C.muted,margin:0,textAlign:"right"}},e.desc||""));
+            }))),
+
+    h("button",{onClick:save,style:S.bigBtn(true)},"💾 שמור תוכנית"),
+    h("button",{onClick:onCancel,style:S.bigBtn(false)},"↩ חזור לתוכנית אוטומטית"));
+}
+
+function PlanTab({data,persist}){
+  // ALL hooks must be at top — no hooks after conditional returns (React rule)
+  var stMode=useState("view");
+  var mode=stMode[0];
+  var setMode=stMode[1];
+  var stRef=useState(false);
+  var refreshed=stRef[0];
+  var setRefreshed=stRef[1];
+
+  // Conditional renders — AFTER all hooks
+  if(!data.plan&&mode==="view"){
+    return h("div",{style:{background:C.card,border:"1px solid "+C.border,borderRadius:16,padding:40,textAlign:"center"}},
+      h("div",{style:{fontSize:40,marginBottom:12}},"📋"),
+      h("p",{style:{color:C.muted,fontSize:13}},"עוד אין תוכנית — מלאי את הפרופיל תחילה"));
+  }
+
+  if(mode==="build"){
+    return h(CustomPlanBuilder,{
+      profile:data.profile,
+      onSave:function(plan){persist(Object.assign({},data,{plan:plan}));setMode("view");},
+      onCancel:function(){setMode("view");}
+    });
+  }
+
+  var schedule=data.plan.schedule;
+  var tips=data.plan.tips||[];
+  var bmi=data.plan.bmi;
+  var rest=data.plan.rest;
+  var p=data.profile;
+  var gL={lose:"ירידה במשקל ⬇️",mass:"עלייה במסה 💪",strength:"כוח 🏋️",run:"ריצה 🏃"};
+  var goals=Array.isArray(p.goal)?p.goal:[p.goal];
+  var goalStr=goals.map(function(g){return gL[g]||g;}).join(" + ");
+  var lL={beginner:"מתחיל/ת 🌱",intermediate:"בינוני 💪",advanced:"מתקדם/ת 🔥"};
+  var eL={none:"ללא ציוד",home:"ציוד בסיסי",gym:"חדר כושר"};
+
+  function doRefresh(){
+    var newPlan=genPlan(Object.assign({},p,{age:+p.age,height:+p.height,weight:+p.weight}));
+    persist(Object.assign({},data,{plan:newPlan}));
+    setRefreshed(true);
+    setTimeout(function(){setRefreshed(false);},2000);
+  }
+
+  return h("div",null,
+    h(Card,{ch:[
+      h("div",{key:"hrow",style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}},
+        h(CH,{t:"📋 התוכנית של "+(p.name||"המתאמן/ת")}),
+        h("div",{style:{display:"flex",gap:6}},
+          h("button",{onClick:function(){setMode("build");},
+            style:{background:C.cardB,border:"1px solid "+C.lime,color:C.lime,borderRadius:8,padding:"6px 10px",cursor:"pointer",fontSize:12,fontWeight:700}},
+            "🛠 אישית"),
+          h("button",{onClick:doRefresh,
+            style:{background:refreshed?"#16a34a":C.cardB,border:"1px solid "+(refreshed?C.lime:C.border),color:refreshed?C.lime:C.muted,borderRadius:8,padding:"6px 10px",cursor:"pointer",fontSize:12,transition:"all .3s"}},
+            refreshed?"✓":"🔄"))),
+      h("div",{key:"info",style:{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:7,marginTop:8}},
+        [["🎯",goalStr],["📅",p.days+" ימים"],["⚡",lL[p.fitnessLevel]],["🏠",eL[p.equipment]],["📏","BMI "+bmi],["⏱",rest+"שנ'"]].map(function(kv){
+          return h("div",{key:kv[0],style:{background:C.cardB,border:"1px solid "+C.border,borderRadius:9,padding:"7px 8px"}},
+            h("div",{style:{fontSize:9,color:C.muted,marginBottom:2}},kv[0]),
+            h("div",{style:{fontSize:12,fontWeight:700}},kv[1]));
+        }))
+    ]}),
+    h(Card,{ch:[
+      h(CH,{key:"h",t:"🗓 לוח שבועי"}),
+      schedule.map(function(d,i){
+        return h("div",{key:i,style:{background:C.cardB,border:"1px solid "+C.border,borderRadius:11,padding:11,marginBottom:8,marginTop:i===0?10:0}},
+          h("div",{style:{display:"flex",alignItems:"center",gap:9,marginBottom:d.exercises&&d.exercises.length?8:0}},
+            h("div",{style:{minWidth:38,height:38,background:C.lime,color:"#0a0f0a",borderRadius:7,display:"flex",alignItems:"center",justifyContent:"center",fontWeight:900,fontSize:11}},d.day),
+            h("div",null,
+              h("p",{style:{fontWeight:700,fontSize:13,margin:0}},d.label||(d.session&&d.session.n)||"יום אימון"),
+              h("p",{style:{fontSize:11,color:C.muted,margin:0}},d.type==="ריצה"?"🏃 "+(d.session&&d.session.i)+" · "+(d.session&&d.session.d)+" דקות":"🏋️ אימון כוח"))),
+          d.exercises&&d.exercises.map(function(ex,j){
+            var dbE=EXDB[ex.name];
+            var grp=dbE?GROUP_META[dbE.g]:null;
+            return h("div",{key:j,style:{padding:"5px 0",borderBottom:"1px solid "+C.border}},
+              h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center"}},
+                h("div",{style:{display:"flex",alignItems:"center",gap:4}},
+                  grp&&h("span",{style:{fontSize:10,background:grp.color+"22",color:grp.color,borderRadius:3,padding:"1px 5px"}},grp.he),
+                  h("span",{style:{fontSize:12,fontWeight:600}},ex.name)),
+                h("span",{style:{fontSize:11,color:C.lime,fontWeight:700}},ex.sets+"×"+ex.reps)),
+              ex.desc&&h("p",{style:{fontSize:11,color:C.muted,margin:"2px 0 0"}},ex.desc));
+          }));
+      })
+    ]}),
+    tips.length>0&&h(Card,{ch:[
+      h(CH,{key:"h",t:"💡 המלצות אישיות"}),
+      tips.map(function(t,i){
+        return h("div",{key:i,style:{display:"flex",gap:8,padding:"6px 0",borderBottom:"1px solid "+C.border}},
+          h("span",{style:{color:C.lime,fontWeight:700}},"→"),
+          h("span",{style:{fontSize:12}},t));
+      })
+    ]})
+  );
+}
+
+// ── WorkoutTab ────────────────────────────────────────────────────────────────
+function WorkoutTab({data,persist}){
+  const [exs,setExs]=useState([{name:"",sets:"3",reps:"10",weight:""}]);
+  const [saved,setSaved]=useState(false);
+  const add=()=>setExs(e=>[...e,{name:"",sets:"3",reps:"10",weight:""}]);
+  const del=i=>setExs(e=>e.filter((_,j)=>j!==i));
+  const upd=(i,k,v)=>setExs(e=>e.map((x,j)=>j===i?{...x,[k]:v}:x));
+  const fill=di=>{const d=data.plan?.schedule?.[di];if(!d?.exercises?.length)return;setExs(d.exercises.map(e=>({name:e.name,sets:String(e.sets),reps:e.reps,weight:""})));};
+  const doSave=()=>{const w={id:Date.now(),date:new Date().toLocaleDateString("he-IL"),exercises:exs.filter(e=>e.name.trim())};if(!w.exercises.length)return;persist({...data,workouts:[w,...data.workouts]});setExs([{name:"",sets:"3",reps:"10",weight:""}]);setSaved(true);setTimeout(()=>setSaved(false),2000);};
+  return h(Card,{ch:[
+    h(CH,{key:"h",t:"🏋️ רישום אימון"}),
+    h(CSub,{key:"s",t:new Date().toLocaleDateString("he-IL",{weekday:"long",year:"numeric",month:"long",day:"numeric"})}),
+    data.plan?.schedule?.length>0&&h("div",{key:"plan",style:{marginBottom:14}},
+      h(Lbl,{t:"טען מהתוכנית שלי:"}),
+      h("div",{style:{display:"flex",gap:6,flexWrap:"wrap"}},
+        data.plan.schedule.map((d,i)=>h("button",{key:i,onClick:()=>fill(i),style:{background:C.cardB,border:`1px solid ${C.border}`,color:C.muted,borderRadius:8,padding:"5px 9px",cursor:"pointer",fontSize:12}},d.day+" — "+(d.label||d.session?.n))))),
+    ...exs.map((ex,i)=>h("div",{key:i,style:{background:C.cardB,border:`1px solid ${C.border}`,borderRadius:12,padding:12,marginBottom:10}},
+      h("div",{style:{display:"flex",justifyContent:"space-between",marginBottom:7}},
+        h("span",{style:{color:C.lime,fontWeight:700,fontSize:15}},"תרגיל #"+(i+1)),
+        exs.length>1&&h("button",{onClick:()=>del(i),style:{background:"transparent",border:`1px solid ${C.danger}`,color:C.danger,borderRadius:6,padding:"2px 7px",cursor:"pointer",fontSize:11}},"✕")),
+      h(Inp,{large:true,placeholder:"שם התרגיל",value:ex.name,onChange:e=>upd(i,"name",e.target.value),list:"exlist"}),
+      h("datalist",{id:"exlist"},Object.keys(VIDS).map(n=>h("option",{key:n,value:n}))),
+      h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,marginTop:8}},
+        [["סטים","sets","3"],["חזרות","reps","10"],['משקל ק"ג',"weight","0"]].map(([lb,k,ph])=>
+          h(Fld,{key:k,label:lb,ch:h(Inp,{type:"number",min:"0",step:".5",placeholder:ph,value:ex[k],onChange:e=>upd(i,k,e.target.value)})}))))),
+    h("div",{key:"btns",style:{display:"flex",gap:9,marginTop:10}},
+      h(BtnS,{t:"+ תרגיל",onClick:add}),
+      h(BtnP,{t:saved?"✓ נשמר!":"💾 שמור אימון",style:{flex:1,background:saved?"#16a34a":C.lime},onClick:doSave})),
+    data.workouts[0]&&h("div",{key:"last",style:{borderTop:`1px solid ${C.border}`,paddingTop:12,marginTop:12}},
+      h(Lbl,{t:"אימון קודם — "+data.workouts[0].date}),
+      data.workouts[0].exercises.map((ex,i)=>h("div",{key:i,style:{display:"flex",justifyContent:"space-between",padding:"4px 0",borderBottom:`1px solid ${C.border}`}},
+        h("span",{style:{fontSize:13}},ex.name),h("span",{style:{fontSize:12,color:C.muted}},ex.sets+"×"+ex.reps+(ex.weight?" @ "+ex.weight+'ק"ג':"")))))
+  ]});
+}
+
+// ── ImageScanner ──────────────────────────────────────────────────────────────
+function ImageScanner({onExtracted}){
+  const [status,setStatus]=useState("idle");
+  const [preview,setPreview]=useState(null);
+  const [extracted,setExtracted]=useState(null);
+  const [dType,setDType]=useState("any");
+  const [detected,setDetected]=useState(null);
+  const LABELS={activityType:["🏷️ פעילות",""],distance:["📍 מרחק",'ק"מ'],duration:["⏱ זמן",""],pace:["⚡ קצב",'דק/ק"מ'],heartRate:["❤️ דופק","bpm"],calories:["🔥 קלוריות",'קק"ל'],speed:["🚀 מהירות",'קמ"ש'],elevation:["⛰️ עלייה","מ'"],power:["⚡ הספק","W"],notes:["📝 הערה",""]};
+  const handleFile=async ev=>{
+    const file=ev.target.files?.[0];if(!file)return;
+    const reader=new FileReader();
+    reader.onload=async re=>{
+      const b64=re.target.result.split(",")[1],mt=file.type||"image/jpeg";
+      setPreview(re.target.result);setStatus("loading");setExtracted(null);setDetected(null);
+      try{
+        const resp=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:800,messages:[{role:"user",content:[
+            {type:"image",source:{type:"base64",media_type:mt,data:b64}},
+            {type:"text",text:(DHINTS[dType]||DHINTS.any)+'חלץ מדדים. JSON בלבד:\n{"deviceDetected":"...","activityType":null,"distance":null,"duration":null,"pace":null,"heartRate":null,"calories":null,"speed":null,"elevation":null,"power":null,"notes":null}'}
+          ]}]})});
+        const json=await resp.json();
+        const txt=json.content?.find(b=>b.type==="text")?.text||"";
+        const parsed=JSON.parse(txt.replace(/```json|```/g,"").trim());
+        setDetected(parsed.deviceDetected);setExtracted(parsed);setStatus("done");
+      }catch{setStatus("error");}
+    };
+    reader.readAsDataURL(file);
+  };
+  return h("div",{style:{display:"flex",flexDirection:"column",gap:10}},
+    h("div",{style:{display:"flex",gap:10,alignItems:"flex-start"}},
+      h("span",{style:{fontSize:24}},"📸"),
+      h("div",null,h("p",{style:{fontWeight:700,fontSize:12}},"סריקת תמונה ממכשיר אימון"),h("p",{style:{fontSize:12,color:C.muted,marginTop:2}},"שעון GPS · אפליקציה · הליכון · אופניים"))),
+    h("div",null,
+      h(Lbl,{t:"סוג מכשיר"}),
+      h("div",{style:{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:5}},
+        DTYPES.map(d=>h("button",{key:d.id,onClick:()=>setDType(d.id),style:{background:dType===d.id?"#0a1e0a":"#060f06",border:`1px solid ${dType===d.id?C.lime:C.border}`,color:dType===d.id?C.lime:C.muted,borderRadius:8,padding:"7px 4px",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:3}},
+          h("span",{style:{fontSize:13}},d.icon),h("span",{style:{fontSize:13}},d.label))))),
+    h("label",{style:{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",border:`2px dashed ${C.border}`,borderRadius:12,padding:16,cursor:"pointer",minHeight:100,background:"#060f06",position:"relative",overflow:"hidden",opacity:status==="loading"?.5:1}},
+      preview?h("div",{style:{position:"relative",width:"100%",textAlign:"center"}},
+        h("img",{src:preview,style:{maxWidth:"100%",maxHeight:180,borderRadius:8,objectFit:"contain"}}),
+        status!=="loading"&&h("div",{style:{position:"absolute",bottom:0,left:0,right:0,background:"rgba(0,0,0,.6)",color:C.lime,fontSize:15,fontWeight:700,textAlign:"center",padding:"4px 0"}},"לחצי להחלפה")):
+      h("div",{style:{textAlign:"center"}},h("div",{style:{fontSize:26,marginBottom:5}},"⬆️"),h("p",{style:{fontSize:12,fontWeight:600}},"לחצי לבחירת תמונה"),h("p",{style:{fontSize:13,color:C.muted,marginTop:2}},"JPG · PNG · WebP")),
+      h("input",{type:"file",accept:"image/*",capture:"environment",style:{display:"none"},onChange:handleFile,disabled:status==="loading"})),
+    status==="loading"&&h("div",{style:{display:"flex",alignItems:"center",gap:8}},
+      h("div",{style:{width:16,height:16,border:`2px solid ${C.border}`,borderTop:`2px solid ${C.lime}`,borderRadius:"50%",animation:"spin .8s linear infinite"}}),
+      h("span",{style:{color:C.lime,fontSize:13}},"Claude מנתח…")),
+    status==="error"&&h("p",{style:{color:"#ef4444",fontSize:13}},"❌ לא הצלחתי לקרוא — נסי שוב"),
+    detected&&h("p",{style:{background:"#0a1e0a",border:`1px solid ${C.limeD}`,borderRadius:7,padding:"5px 10px",color:C.muted,fontSize:12}},"🔍 זוהה: ",h("strong",{style:{color:C.lime}},detected)),
+    status==="done"&&extracted&&h("div",{style:{background:"#0a1e0a",border:`1px solid ${C.lime}`,borderRadius:11,padding:12}},
+      h("p",{style:{color:C.lime,fontSize:16,fontWeight:700,marginBottom:8}},"✅ נמצאו המדדים:"),
+      h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6,marginBottom:10}},
+        Object.entries(LABELS).map(([k,[label,unit]])=>{
+          const val=extracted[k];if(val===null||val===undefined)return null;
+          return h("div",{key:k,style:{background:C.card,borderRadius:7,padding:"6px 8px"}},
+            h("div",{style:{fontSize:13,color:C.muted,marginBottom:1}},label),
+            h("div",{style:{fontSize:12,fontWeight:700}},String(val)+" ",h("span",{style:{fontSize:16,color:C.muted}},unit)));
+        })),
+      h("button",{onClick:()=>onExtracted(extracted),style:{width:"100%",background:C.lime,color:"#0a0f0a",border:"none",borderRadius:8,padding:"10px",fontWeight:800,fontSize:13,cursor:"pointer"}},"✍️ מלא את הטופס אוטומטית"))
+  );
+}
+
+// ── Running engine ────────────────────────────────────────────────────────────
+function parseDur(s){if(!s)return 0;const p=s.split(":").map(Number);return p.length===3?p[0]*60+p[1]+p[2]/60:p[0]+p[1]/60;}
+function fmtPace(p){if(!p||!isFinite(p))return"—";const m=Math.floor(p),s=Math.round((p-m)*60);return m+":"+String(s).padStart(2,"0");}
+function derivePaces(avgPace){
+  if(!avgPace)return null;
+  return{easy:fmtPace(avgPace*1.15),aerobic:fmtPace(avgPace*1.05),tempo:fmtPace(avgPace*0.95),interval:fmtPace(avgPace*0.88),race:fmtPace(avgPace)};
+}
+function hrZones(age){
+  const max=220-age;
+  return[
+    {z:1,name:"שחזור פעיל",pct:"50-60%",lo:Math.round(max*.5),hi:Math.round(max*.6),color:"#22d3ee",desc:"שיחה נוחה לחלוטין, נשימה קלה"},
+    {z:2,name:"בסיס אירובי",pct:"60-70%",lo:Math.round(max*.6),hi:Math.round(max*.7),color:"#84cc16",desc:"שיחה אפשרית — הקצב שבונה בסיס אמיתי"},
+    {z:3,name:"אירובי-טמפו",pct:"70-80%",lo:Math.round(max*.7),hi:Math.round(max*.8),color:"#facc15",desc:"משפטים קצרים בלבד — Comfortably Hard"},
+    {z:4,name:"סף לקטי (טמפו)",pct:"80-90%",lo:Math.round(max*.8),hi:Math.round(max*.9),color:"#f97316",desc:"קשה לדבר, רק מילה-שתיים — שיפור VO2"},
+    {z:5,name:"VO2max אינטרוולים",pct:"90-100%",lo:Math.round(max*.9),hi:max,color:"#ef4444",desc:"מקסימלי — רק קטעים קצרים של 1-3 דקות"},
+  ];
+}
+function buildRunWeek(profile,runs,runGoal){
+  const age=+profile.age||30;
+  const beg=profile.fitnessLevel==="beginner",adv=profile.fitnessLevel==="advanced";
+  const goal=runGoal&&runGoal.target?runGoal.target:"endurance";
+  const recent=runs.filter(r=>r.distance&&r.duration).slice(0,5);
+  const avgPace=recent.length?recent.reduce((a,r)=>{const m=parseDur(r.duration);return a+m/parseFloat(r.distance);},0)/recent.length:null;
+  const paces=derivePaces(avgPace);
+  const zones=hrZones(age);
+  const lastLong=runs.filter(r=>r.distance).reduce((a,r)=>Math.max(a,parseFloat(r.distance)||0),0);
+  const nextLong=Math.max(lastLong*1.1,beg?3:adv?10:5).toFixed(1);
+  const sessions=[];
+  const ZC={1:"#22d3ee",2:"#84cc16",3:"#facc15",4:"#f97316",5:"#ef4444"};
+  if(goal==="5k"||goal==="10k"){
+    const targetKmNum=goal==="5k"?5:10;
+    const phase=runGoal&&runGoal.phase==="performance"?"performance":"base";
+    // Detect if ready to graduate: last run >= target distance
+    const longestRun=runs.filter(r=>r.distance).reduce((a,r)=>Math.max(a,parseFloat(r.distance)||0),0);
+    const readyToGraduate=longestRun>=targetKmNum*0.9;
+    if(phase==="base"){
+      // Run-walk intervals, building up weekly
+      const totalRuns=runs.filter(r=>r.distance).length;
+      const week=Math.floor(totalRuns/3)+1; // rough week estimate
+      const runMin=Math.min(2+week*1,targetKmNum*1.5); // run segment grows each week
+      const walkMin=Math.max(6-week,1);
+      const reps=beg?3:4;
+      sessions.push({type:"ריצה/הליכה",label:"שלב א׳ — בניית יכולת (ריצה/הליכה)",icon:"🟢",color:"#22d3ee",phase:"base",
+        phaseNote:"מטרה: לרוץ "+targetKmNum+' ק"מ ברצף. שבוע משוער: '+week,
+        segments:[
+          {name:"חימום — הליכה",dur:5,zone:1,paceKey:"easy",desc:"הליכה בקצב מהיר להכנת הגוף"},
+          {name:"ריצה × "+reps+" חזרות",dur:runMin,zone:2,paceKey:"aerobic",desc:"רוץ/י "+runMin+" דק' — קצב שיחה. אם קשה מדי — האטי"},
+          {name:"הליכה פעילה בין חזרות",dur:walkMin,zone:1,paceKey:"easy",desc:"הלך/י "+walkMin+" דק' — הדופק יורד, ואז שוב ריצה"},
+          {name:"שחרור — הליכה",dur:5,zone:1,paceKey:"easy",desc:"האטה הדרגתית + מתיחות"},
+        ]});
+      sessions.push({type:"ריצה רצופה",label:"שלב א׳ — ריצה רציפה ארוכה",icon:"🔵",color:"#6366f1",phase:"base",
+        phaseNote:"נסי לרוץ ללא הפסקה — ולו לאט מאוד",
+        segments:[
+          {name:"חימום",dur:5,zone:1,paceKey:"easy",desc:""},
+          {name:"ריצה רציפה",dur:Math.min(10+week*3,targetKmNum*5),zone:2,paceKey:"easy",desc:"קצב שיחה מלא — עדיף איטי ורצוף מאשר מהיר ועם הפסקות"},
+          {name:"שחרור",dur:5,zone:1,paceKey:"easy",desc:"מתיחות קל/ה לאחר הריצה"},
+        ]});
+      if(readyToGraduate) sessions.push({type:"🎉 מוכן/ה לשלב ב׳",label:"השגת "+targetKmNum+' ק"מ! עכשיו שפרי ביצועים',icon:"🏅",color:"#84cc16",phase:"base",
+        phaseNote:"עברי ל׳שלב ב׳ — שיפור ביצועים׳ למעלה",
+        segments:[
+          {name:"ריצה חגיגית",dur:targetKmNum*6,zone:2,paceKey:"aerobic",desc:"רוצי "+targetKmNum+' ק"מ מלאים בקצב נוח — ממש כמו מירוץ!'},
+        ]});
+    } else {
+      // Phase B: performance - intervals, tempo, race-pace work
+      sessions.push({type:"קל + סטריידס",label:"שלב ב׳ — ריצה קלה + האצות",icon:"🟢",color:"#22d3ee",phase:"performance",
+        phaseNote:"שיפור מהירות: 80% קל, 20% מהיר",
+        segments:[
+          {name:"חימום",dur:10,zone:1,paceKey:"easy",desc:""},
+          {name:"ריצה קלה",dur:beg?15:adv?25:20,zone:2,paceKey:"easy",desc:"קצב שיחה — Z2 בונה בסיס אירובי"},
+          {name:"סטריידס × 4",dur:0.5,zone:4,paceKey:"interval",desc:"4 האצות של 20 שנ' — מהיר אך לא מקסימלי, מנוחה 40 שנ' ביניהן"},
+          {name:"שחרור",dur:5,zone:1,paceKey:"easy",desc:""},
+        ]});
+      sessions.push({type:"אינטרוולים",label:"שלב ב׳ — אינטרוולים לשיפור מהירות",icon:"🔴",color:"#ef4444",phase:"performance",
+        phaseNote:"המפתח לשבירת שיאים אישיים",
+        segments:[
+          {name:"חימום",dur:10,zone:1,paceKey:"easy",desc:"חיוני! מתיחות דינמיות לפני"},
+          {name:"ריצה מהירה × "+(beg?4:adv?8:6)+" חזרות",dur:beg?1:adv?3:2,zone:5,paceKey:"interval",desc:"90%+ מהמקסימום — נשימה כבדה מאוד"},
+          {name:"מנוחה פעילה",dur:2,zone:1,paceKey:"easy",desc:"ריצה איטית / הליכה עד שדופק חוזר ל-Z2"},
+          {name:"שחרור",dur:10,zone:1,paceKey:"easy",desc:"חיוני לשחרור חומצת חלב"},
+        ]});
+      sessions.push({type:"טמפו",label:"שלב ב׳ — ריצת טמפו (סף לקטי)",icon:"🟡",color:"#f97316",phase:"performance",
+        phaseNote:"קצב תחרות — האימון שמשפר הכי הרבה",
+        segments:[
+          {name:"חימום",dur:10,zone:1,paceKey:"easy",desc:""},
+          {name:"טמפו מתמשך",dur:beg?10:adv?25:20,zone:4,paceKey:"tempo",desc:"קצב תחרות — מילה-שתיים בלבד. אחיד לכל האורך"},
+          {name:"שחרור",dur:10,zone:1,paceKey:"easy",desc:""},
+        ]});
+    }
+  } else if(goal==="half"||goal==="marathon"){
+    sessions.push({type:"קל",label:"ריצה קלה — שחזור",icon:"🟢",color:"#22d3ee",segments:[
+      {name:"חימום",dur:5,zone:1,paceKey:"easy",desc:""},
+      {name:"ריצה קלה",dur:beg?20:adv?40:30,zone:2,paceKey:"easy",desc:"80% מהאימונים שלך צריכים להיות בקצב זה"},
+      {name:"שחרור",dur:5,zone:1,paceKey:"easy",desc:""},
+    ]});
+    sessions.push({type:"ארוכה",label:"ריצה ארוכה — בניית מרחק",icon:"🔵",color:"#6366f1",segments:[
+      {name:"חימום",dur:10,zone:1,paceKey:"easy",desc:""},
+      {name:"ריצה ארוכה",dur:beg?30:adv?90:60,zone:2,paceKey:"easy",desc:"יעד: "+nextLong+' ק"מ — קצב שיחה לכל אורך הריצה'},
+      {name:"האצה קלה בסוף (Negative Split)",dur:10,zone:3,paceKey:"aerobic",desc:"10 דק' אחרונות מעט מהיר יותר — מאמן את הגוף לסיים חזק"},
+      {name:"שחרור",dur:10,zone:1,paceKey:"easy",desc:""},
+    ]});
+    sessions.push({type:"טמפו",label:"ריצת קצב — אינה חוסמת (Threshold)",icon:"🟡",color:"#f97316",segments:[
+      {name:"חימום",dur:15,zone:1,paceKey:"easy",desc:""},
+      {name:"Threshold Run",dur:beg?15:adv?40:25,zone:4,paceKey:"tempo",desc:"קצב תחרות — נשימה כבדה אך אחידה לכל האורך"},
+      {name:"שחרור",dur:10,zone:1,paceKey:"easy",desc:""},
+    ]});
+  } else {
+    sessions.push({type:"קל",label:"ריצה קלה — בסיס",icon:"🟢",color:"#22d3ee",segments:[
+      {name:"חימום",dur:5,zone:1,paceKey:"easy",desc:""},
+      {name:"ריצה קלה",dur:beg?20:adv?40:30,zone:2,paceKey:"aerobic",desc:"נשימה נוחה, שיחה אפשרית — Z2 בונה מנוע אירובי"},
+      {name:"שחרור",dur:5,zone:1,paceKey:"easy",desc:""},
+    ]});
+    sessions.push({type:"פרוגרסיבי",label:"ריצה פרוגרסיבית",icon:"🟡",color:"#f97316",segments:[
+      {name:"כניסה קלה",dur:10,zone:2,paceKey:"easy",desc:""},
+      {name:"קצב בינוני",dur:beg?10:adv?20:15,zone:3,paceKey:"aerobic",desc:"מאמץ בינוני — Comfortably Hard"},
+      {name:"גמר בטמפו",dur:beg?5:adv?15:10,zone:4,paceKey:"tempo",desc:"האצה מבוקרת — הרגישי את הסיום"},
+      {name:"שחרור",dur:5,zone:1,paceKey:"easy",desc:""},
+    ]});
+    sessions.push({type:"ארוכה",label:"ריצה ארוכה",icon:"🔵",color:"#6366f1",segments:[
+      {name:"ריצה ארוכה שווה",dur:beg?25:adv?60:40,zone:2,paceKey:"easy",desc:"יעד: "+nextLong+' ק"מ — קצב שיחה לכל האורך'},
+      {name:"שחרור",dur:5,zone:1,paceKey:"easy",desc:""},
+    ]});
+  }
+  return{sessions,paces,zones,avgPace,nextLong,ZC};
+}
+function analyzeRuns(runs,zones){
+  if(!runs||!runs.length)return null;
+  const recent=runs.filter(r=>r.distance&&r.duration).slice(0,5);
+  if(!recent.length)return null;
+  const feedback=[];
+  const lastRun=recent[0];
+  const lastHR=parseInt(lastRun.heartRate)||0;
+  if(lastHR&&zones&&zones.length){
+    const zone=zones.find(z=>lastHR>=z.lo&&lastHR<=z.hi)||zones[zones.length-1];
+    feedback.push({icon:"❤️",text:"הדופק באימון האחרון ("+lastHR+" bpm) היה באזור "+zone.z+" — "+zone.name+". "+zone.desc+"."});
+  }
+  if(recent.length>=4){
+    const pOf=r=>parseDur(r.duration)/parseFloat(r.distance);
+    const new3=recent.slice(0,3).reduce((a,r)=>a+pOf(r),0)/3;
+    const old3=recent.slice(2,5).reduce((a,r)=>a+pOf(r),0)/Math.min(3,recent.slice(2,5).length);
+    const diff=((old3-new3)/old3*100).toFixed(1);
+    if(diff>2)feedback.push({icon:"📈",text:"הקצב שלך השתפר ב-"+diff+"% ב-3 הריצות האחרונות! המשיכי כך."});
+    else if(diff<-2)feedback.push({icon:"⚠️",text:"הקצב ירד ב-"+Math.abs(diff)+"% לאחרונה — שקלי יום מנוחה נוסף או אימון שחזור."});
+    else feedback.push({icon:"📊",text:"הקצב שלך יציב. הוסיפי אימון איכות (אינטרוולים / טמפו) לפריצה."});
+  }
+  const totalKm=runs.reduce((a,r)=>a+(parseFloat(r.distance)||0),0);
+  const totalRuns=runs.length;
+  feedback.push({icon:"🏅",text:'סה"כ '+totalKm.toFixed(1)+' ק"מ ב-'+totalRuns+' ריצות. כל ק"מ נבנה על הקודם!'});
+  const longRun=runs.filter(r=>r.distance).reduce((a,r)=>Math.max(a,parseFloat(r.distance)||0),0);
+  if(longRun>0)feedback.push({icon:"📏",text:'הריצה הארוכה ביותר שלך: '+longRun+' ק"מ. הריצה הבאה המומלצת: '+(longRun*1.1).toFixed(1)+' ק"מ (כלל +10%).'});
+  return feedback;
+}
+
+// ── RunTab ────────────────────────────────────────────────────────────────────
+function RunTab({data,persist}){
+  const profile=data.profile||{age:30,fitnessLevel:"intermediate",days:"3"};
+  const runGoal=data.runGoal||{target:"endurance",targetKm:0,runDays:3};
+  const [view,setView]=useState("log");
+  const [f,setF]=useState({distance:"",duration:"",calories:"",heartRate:"",notes:"",sessionType:""});
+  const [saved,setSaved]=useState(false);
+  const [showScan,setShowScan]=useState(false);
+  const [flash,setFlash]=useState(false);
+  const [showGoalSet,setShowGoalSet]=useState(false);
+  const [goalDraft,setGoalDraft]=useState(runGoal);
+  const ss=(k,v)=>setF(x=>({...x,[k]:v}));
+  const paceVal=()=>{if(!f.distance||!f.duration)return null;return parseDur(f.duration)/parseFloat(f.distance);};
+  const onExtracted=ex=>{setF(prev=>({...prev,distance:ex.distance!=null?String(ex.distance):prev.distance,duration:ex.duration!=null?ex.duration:prev.duration,calories:ex.calories!=null?String(ex.calories):prev.calories,heartRate:ex.heartRate!=null?String(ex.heartRate):prev.heartRate,notes:ex.notes!=null?ex.notes:prev.notes}));setShowScan(false);setFlash(true);setTimeout(()=>setFlash(false),2000);};
+  const doSave=()=>{if(!f.distance&&!f.duration)return;persist({...data,runs:[{id:Date.now(),date:new Date().toLocaleDateString("he-IL"),...f},...data.runs]});setF({distance:"",duration:"",calories:"",heartRate:"",notes:"",sessionType:""});setSaved(true);setTimeout(()=>setSaved(false),2000);};
+  const saveGoal=()=>{persist({...data,runGoal:goalDraft});setShowGoalSet(false);};
+  const engine=useMemo(()=>buildRunWeek(profile,data.runs,runGoal),[data.runs.length,JSON.stringify(runGoal)]);
+  const feedback=useMemo(()=>analyzeRuns(data.runs,engine.zones),[data.runs.length]);
+  const VIEWS=[{k:"log",l:"📝 רישום"},{k:"plan",l:"📅 תוכנית"},{k:"zones",l:"❤️ דופק"},{k:"feedback",l:"🧠 ניתוח"}];
+  const goalLabels={endurance:"סיבולת כללית","5k":'5 ק"מ',"10k":'10 ק"מ',half:"חצי מרתון",marathon:"מרתון"};
+  const paceColor={easy:"#22d3ee",aerobic:"#84cc16",tempo:"#f97316",interval:"#ef4444",race:"#a855f7"};
+
+  return h("div",null,
+    h(Card,{style:{padding:"12px 16px",marginBottom:10},ch:[
+      h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center"}},
+        h("div",null,
+          h("div",{style:{fontSize:13,color:C.muted,marginBottom:2}},"🎯 מטרת ריצה"),
+          h("div",{style:{display:"flex",alignItems:"center",gap:8}},
+            h("span",{style:{fontWeight:700,color:C.lime,fontSize:16}},goalLabels[runGoal.target]||(runGoal.targetKm?runGoal.targetKm+' ק"מ':"כללי")),
+            (runGoal.target==="5k"||runGoal.target==="10k")&&h("span",{style:{fontSize:16,padding:"2px 8px",borderRadius:10,fontWeight:700,background:runGoal.phase==="performance"?"#ef444422":"#22d3ee22",color:runGoal.phase==="performance"?"#ef4444":"#22d3ee"}},runGoal.phase==="performance"?"שלב ב׳ ⚡":"שלב א׳ 🟢")),
+          engine.avgPace&&h("div",{style:{fontSize:12,color:C.muted,marginTop:2}},"קצב ממוצע: "+fmtPace(engine.avgPace)+` דק'/קק"מ`)),
+        h("button",{onClick:()=>setShowGoalSet(v=>!v),style:{background:showGoalSet?"#0a1e0a":C.cardB,border:"1px solid "+(showGoalSet?C.lime:C.border),color:showGoalSet?C.lime:C.muted,borderRadius:9,padding:"6px 12px",cursor:"pointer",fontSize:13,fontWeight:600}},showGoalSet?"✕":"✏️ שנה מטרה")),
+      showGoalSet&&h("div",{style:{marginTop:12,borderTop:"1px solid "+C.border,paddingTop:12}},
+        h(Lbl,{t:"מטרת ריצה"}),
+        h("div",{style:{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}},
+          [["endurance","🫀 סיבולת"],["5k",'🏃 5 ק"מ'],["10k",'🏅 10 ק"מ'],["half","🥈 חצי מרתון"],["marathon","🏆 מרתון"]].map(([v,l])=>
+            h(Chip,{key:v,on:goalDraft.target===v,t:l,onClick:()=>setGoalDraft(x=>({...x,target:v}))}))),
+        h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:10}},
+          h(Fld,{label:'יעד ק"מ (אופציונלי)',ch:h(Inp,{type:"number",step:"0.5",placeholder:"21",value:goalDraft.targetKm||"",onChange:e=>setGoalDraft(x=>({...x,targetKm:e.target.value}))})}),
+          h(Fld,{label:"ימי ריצה בשבוע",ch:h("div",{style:{display:"flex",gap:6}},
+            [2,3,4,5].map(n=>h(Chip,{key:n,on:goalDraft.runDays===n,t:String(n),onClick:()=>setGoalDraft(x=>({...x,runDays:n}))})))})),
+        (goalDraft.target==="5k"||goalDraft.target==="10k")&&h("div",{style:{marginBottom:10}},
+          h(Lbl,{t:"שלב אימון"}),
+          h("div",{style:{display:"flex",gap:7}},
+            h(Chip,{on:!goalDraft.phase||goalDraft.phase==="base",t:"🟢 שלב א׳ — בניית יכולת",onClick:()=>setGoalDraft(x=>({...x,phase:"base"}))}),
+            h(Chip,{on:goalDraft.phase==="performance",t:"🔴 שלב ב׳ — שיפור ביצועים",onClick:()=>setGoalDraft(x=>({...x,phase:"performance"}))}))),
+        h(BtnP,{t:"💾 שמור מטרה",onClick:saveGoal}))
+    ]}),
+    h("div",{style:{display:"flex",gap:5,marginBottom:11}},
+      VIEWS.map(v=>h("button",{key:v.k,onClick:()=>setView(v.k),style:{flex:1,background:view===v.k?C.cardB:C.card,border:"1px solid "+(view===v.k?C.lime:C.border),color:view===v.k?C.lime:C.muted,borderRadius:9,padding:"8px 3px",cursor:"pointer",fontSize:13,fontWeight:view===v.k?700:400}},v.l))),
+
+    view==="log"&&h(Card,{style:flash?{borderColor:C.lime}:{},ch:[
+      h("div",{key:"top",style:{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:3}},
+        h(CH,{t:"📝 רישום ריצה"}),
+        h("button",{onClick:()=>setShowScan(v=>!v),style:{background:showScan?"#0a1e0a":"transparent",border:"1px solid "+(showScan?C.lime:C.border),color:showScan?C.lime:C.muted,borderRadius:9,padding:"5px 10px",cursor:"pointer",fontSize:13}},"📸 סרוק")),
+      showScan&&h("div",{key:"scan",style:{background:"#060f06",border:"1px solid "+C.border,borderRadius:12,padding:13,marginBottom:13}},h(ImageScanner,{onExtracted})),
+      flash&&h("div",{key:"fl",style:{background:"#0a2e0a",border:"1px solid "+C.lime,borderRadius:8,padding:"8px 12px",color:C.lime,fontWeight:700,fontSize:16,textAlign:"center",marginBottom:11}},"✅ הנתונים מולאו מהתמונה!"),
+      h(Fld,{key:"st",label:"סוג אימון",ch:h("div",{style:{display:"flex",gap:6,flexWrap:"wrap"}},
+        engine.sessions.map(s=>h(Chip,{key:s.type,on:f.sessionType===s.type,t:s.icon+" "+s.type,onClick:()=>ss("sessionType",s.type)})))}),
+      h("div",{key:"r1",style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:11}},
+        h(Fld,{label:'מרחק (ק"מ)',ch:h(Inp,{large:true,type:"number",step:".1",placeholder:"5.0",value:f.distance,onChange:e=>ss("distance",e.target.value)})}),
+        h(Fld,{label:"זמן (דק:שנ)",ch:h(Inp,{large:true,placeholder:"30:00",value:f.duration,onChange:e=>ss("duration",e.target.value)})})),
+      h("div",{key:"r2",style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:11}},
+        h(Fld,{label:"❤️ דופק ממוצע (bpm)",ch:h(Inp,{large:true,type:"number",placeholder:"150",value:f.heartRate,onChange:e=>ss("heartRate",e.target.value)})}),
+        h(Fld,{label:"🔥 קלוריות",ch:h(Inp,{large:true,type:"number",placeholder:"300",value:f.calories,onChange:e=>ss("calories",e.target.value)})})
+      ),
+      paceVal()&&h("div",{key:"pace",style:{background:"#0a1e0a",border:"1px solid "+C.lime,borderRadius:7,padding:"8px 13px",marginBottom:10}},
+        h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center"}},
+          h("span",{style:{color:C.lime,fontWeight:700,fontSize:15}},"⚡ "+fmtPace(paceVal())+` דק'/קק"מ`),
+          engine.avgPace&&(()=>{const p=paceVal(),diff=((engine.avgPace-p)/engine.avgPace*100).toFixed(1);
+            return h("span",{style:{fontSize:13,color:p<engine.avgPace?C.lime:"#f97316"}},p<engine.avgPace?"▲ "+diff+"% מהר מהממוצע":"▼ "+Math.abs(diff)+"% איטי");})())),
+      h(Fld,{key:"nt",label:"הערות / תחושה (RPE 1-10, כאבים, אנרגיה...)",ch:h(Inp,{large:true,placeholder:"דוגמה: RPE 7, רגשתי טוב, חם בחוץ",value:f.notes,onChange:e=>ss("notes",e.target.value)})}),
+      h(BtnP,{key:"btn",t:saved?"✓ נשמר!":"💾 שמור ריצה",style:{background:saved?"#16a34a":C.lime},onClick:doSave}),
+      data.runs.length>0&&h("div",{key:"last",style:{borderTop:"1px solid "+C.border,paddingTop:12,marginTop:12}},
+        h(Lbl,{t:"3 ריצות אחרונות"}),
+        data.runs.slice(0,3).map(r=>h("div",{key:r.id,style:{display:"flex",justifyContent:"space-between",padding:"6px 0",borderBottom:"1px solid "+C.border}},
+          h("div",null,
+            h("div",{style:{fontSize:12,color:C.muted}},r.date+(r.sessionType?" · "+r.sessionType:"")),
+            r.distance&&h("span",{style:{fontSize:13}},r.distance+' ק"מ')),
+          (r.distance&&r.duration)&&h("span",{style:{fontSize:16,color:C.lime,fontWeight:700}},fmtPace(parseDur(r.duration)/parseFloat(r.distance))+` דקדק'/ק"מ`)))
+      )
+    ]}),
+
+    view==="plan"&&h("div",null,
+      engine.paces&&h(Card,{ch:[
+        h(CH,{key:"h",t:"⚡ קצבים מומלצים אישית"}),
+        h(CSub,{key:"s",t:"מחושב מהריצות האחרונות שלך — מתעדכן אוטומטית"}),
+        h("div",{key:"p",style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}},
+          [["easy","🟢 קל / חימום"],["aerobic","🔵 אירובי"],["tempo","🟡 טמפו / סף"],["interval","🔴 אינטרוולים"],["race","🟣 קצב תחרות"]].map(([k,label])=>
+            h("div",{key:k,style:{background:C.cardB,borderRight:"3px solid "+paceColor[k],borderRadius:9,padding:"9px 11px"}},
+              h("div",{style:{fontSize:13,color:C.muted,marginBottom:2}},label),
+              h("div",{style:{fontSize:18,fontWeight:900,color:paceColor[k]}},engine.paces[k]),
+              h("div",{style:{fontSize:13,color:C.muted}},`דקדק'/ק"מ`))))
+      ]}),
+      !engine.paces&&h(Card,{ch:[h("p",{style:{color:C.muted,textAlign:"center",padding:16,fontSize:12}},"רשמי ריצה אחת לפחות לחישוב קצבים אוטומטי")]}),
+      ...engine.sessions.map((sess,si)=>h(Card,{key:si,ch:[
+        h("div",{key:"hdr",style:{display:"flex",alignItems:"center",gap:10,marginBottom:4,borderBottom:"1px solid "+sess.color+"44",paddingBottom:10}},
+          h("span",{style:{fontSize:26}},sess.icon),
+          h("div",{style:{flex:1}},
+            h("p",{style:{fontWeight:900,fontSize:16,color:sess.color}},sess.label),
+            h("p",{style:{fontSize:12,color:C.muted}},"אימון "+(si+1)+" מתוך "+engine.sessions.length+" בשבוע"),
+            sess.phaseNote&&h("div",{style:{marginTop:4,background:sess.color+"18",borderRadius:6,padding:"3px 8px",fontSize:11,color:sess.color}},sess.phaseNote))),
+        ...sess.segments.map((seg,i)=>h("div",{key:i,style:{borderRight:"3px solid "+engine.ZC[seg.zone],borderRadius:8,padding:"9px 12px",marginBottom:7,background:engine.ZC[seg.zone]+"0d"}},
+          h("div",{style:{display:"flex",justifyContent:"space-between",marginBottom:4}},
+            h("span",{style:{fontWeight:700,fontSize:16}},seg.name),
+            h("span",{style:{color:engine.ZC[seg.zone],fontWeight:700,fontSize:15}},"Z"+seg.zone+" · "+seg.dur+" דק'")),
+          h("div",{style:{display:"flex",gap:7,flexWrap:"wrap",marginBottom:seg.desc?4:0}},
+            engine.paces&&seg.paceKey&&engine.paces[seg.paceKey]!="—"&&h("span",{key:"pc",style:{background:paceColor[seg.paceKey]+"22",color:paceColor[seg.paceKey],borderRadius:5,padding:"2px 7px",fontSize:11,fontWeight:700}},"⚡ "+engine.paces[seg.paceKey]+` דקדק'/ק"מ`),
+            h("span",{key:"hr",style:{background:engine.ZC[seg.zone]+"22",color:engine.ZC[seg.zone],borderRadius:5,padding:"2px 7px",fontSize:12}},engine.zones[seg.zone-1].lo+"–"+engine.zones[seg.zone-1].hi+" bpm")),
+          seg.desc&&h("p",{style:{fontSize:12,color:C.muted}},seg.desc)))
+      ]})
+    )),
+
+    view==="zones"&&h(Card,{ch:[
+      h(CH,{key:"h",t:"❤️ אזורי דופק אישיים"}),
+      h(CSub,{key:"s",t:"גיל "+profile.age+" → דופק מקסימלי: "+(220-(+profile.age||30))+" bpm"}),
+      ...engine.zones.map((z,i)=>h("div",{key:i,style:{borderRight:"4px solid "+z.color,borderRadius:10,padding:"12px 14px",marginBottom:9,background:z.color+"0d"}},
+        h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:4}},
+          h("div",null,
+            h("span",{style:{color:z.color,fontWeight:900,fontSize:15}},"Z"+z.z+" "),
+            h("span",{style:{fontWeight:700,fontSize:15}},z.name)),
+          h("div",{style:{textAlign:"left"}},
+            h("div",{style:{color:z.color,fontWeight:700,fontSize:16}},z.lo+"–"+z.hi+" bpm"),
+            h("div",{style:{fontSize:13,color:C.muted}},z.pct))),
+        h("p",{style:{fontSize:12,color:C.muted,marginBottom:6}},z.desc),
+        h("div",{style:{height:5,background:C.border,borderRadius:99,overflow:"hidden"}},
+          h("div",{style:{height:"100%",borderRadius:99,background:z.color,width:(z.z/5*100)+"%"}})
+        )
+      )),
+      h("div",{key:"rule",style:{background:"#0a1e0a",border:"1px solid "+C.limeD,borderRadius:10,padding:"11px 13px",marginTop:4}},
+        h("p",{style:{color:C.lime,fontWeight:700,fontSize:16,marginBottom:4}},"💡 כלל ה-80/20 (Polarized Training)"),
+        h("p",{style:{fontSize:13,color:C.muted}},"80% מהאימונים צריכים להיות ב-Z1-Z2 (קל). 20% בלבד ב-Z4-Z5. רוב הרצים טועים ורצים הכל ב-Z3 — האזור האפור — שלא מפתח ולא משחזר."))
+    ]}),
+
+    view==="feedback"&&h("div",null,
+      feedback?h(Card,{ch:[
+        h(CH,{key:"h",t:"🧠 ניתוח אישי מבוסס ריצות"}),
+        h(CSub,{key:"s",t:"מבוסס על "+data.runs.length+" ריצות — מתעדכן בכל רישום"}),
+        ...feedback.map((fb,i)=>h("div",{key:i,style:{display:"flex",gap:10,padding:"10px 0",borderBottom:"1px solid "+C.border}},
+          h("span",{style:{fontSize:18,flexShrink:0}},fb.icon),
+          h("p",{style:{fontSize:13}},fb.text)))
+      ]}):h(Card,{ch:[h("div",{style:{textAlign:"center",padding:"30px 0"}},
+        h("div",{style:{fontSize:40,marginBottom:10}},"🏃"),
+        h("p",{style:{color:C.muted,fontSize:12}},"רשמי לפחות 2 ריצות לקבל ניתוח אישי"))]}),
+      data.runs.length>0&&h(Card,{ch:[
+        h(CH,{key:"h",t:"📋 יומן ריצות ("+data.runs.length+")"}),
+        ...data.runs.slice(0,10).map(r=>h("div",{key:r.id,style:{background:C.cardB,borderRadius:9,padding:10,marginBottom:8}},
+          h("div",{style:{display:"flex",justifyContent:"space-between",marginBottom:4}},
+            h("div",null,
+              h("span",{style:{fontSize:15,color:C.lime,fontWeight:700}},r.date),
+              r.sessionType&&h("span",{style:{fontSize:13,color:C.muted,marginRight:7}},(" · "+r.sessionType))),
+            (r.distance&&r.duration)&&h("span",{style:{fontSize:16,color:C.lime,fontWeight:700}},fmtPace(parseDur(r.duration)/parseFloat(r.distance))+` דקדק'/ק"מ`)),
+          h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},
+            r.distance&&h("span",{key:"d",style:{fontSize:13}},"📍 "+r.distance+' ק"מ'),
+            r.duration&&h("span",{key:"t",style:{fontSize:13,color:C.muted}},"⏱ "+r.duration),
+            r.heartRate&&h("span",{key:"hr",style:{fontSize:13,color:"#ef4444"}},"❤️ "+r.heartRate+" bpm")),
+          r.notes&&h("p",{style:{fontSize:12,color:C.muted,marginTop:4}},r.notes)))
+      ]})
+    )
+  );
+}
+
+// ── HistoryTab ────────────────────────────────────────────────────────────────
+function HistoryTab({data}){
+  const [view,setView]=useState("weight");
+  const exNames=useMemo(()=>{const ss=new Set();data.workouts.forEach(w=>w.exercises.forEach(e=>{if(e.name&&parseFloat(e.weight)>0)ss.add(e.name);}));return [...ss];},[data.workouts]);
+  const [selEx,setSelEx]=useState(null);
+  useEffect(()=>{if(!selEx&&exNames.length)setSelEx(exNames[0]);},[exNames.join(",")]);
+  const wData=useMemo(()=>{if(!selEx)return[];return data.workouts.filter(w=>w.exercises.some(e=>e.name===selEx&&parseFloat(e.weight)>0)).slice(0,20).reverse().map(w=>{const ex=w.exercises.find(e=>e.name===selEx);return{date:w.date,משקל:parseFloat(ex.weight)||0};});},[data.workouts,selEx]);
+  const pData=useMemo(()=>data.runs.filter(r=>r.distance&&r.duration).slice(0,20).reverse().map(r=>{const p=r.duration.split(":").map(Number),tm=p.length===2?p[0]+p[1]/60:p[0];return{date:r.date,קצב:+(tm/parseFloat(r.distance)).toFixed(2)};}),[data.runs]);
+  const wkData=useMemo(()=>{const weeks={};const wk=ds=>{const p=ds.split(".");if(p.length<3)return ds;const d=new Date(+p[2],+p[1]-1,+p[0]);const sun=new Date(d);sun.setDate(d.getDate()-d.getDay());return(sun.getDate()+"/"+(sun.getMonth()+1));};data.workouts.forEach(w=>{const k=wk(w.date);if(!weeks[k])weeks[k]={שבוע:k,כוח:0,ריצות:0};weeks[k].כוח++;});data.runs.forEach(r=>{const k=wk(r.date);if(!weeks[k])weeks[k]={שבוע:k,כוח:0,ריצות:0};weeks[k].ריצות++;});return Object.values(weeks).slice(-10);},[data.workouts,data.runs]);
+  const wPR=wData.length?Math.max(...wData.map(d=>d.משקל)):0;
+  const wLast=wData.length?wData[wData.length-1].משקל:0;
+  const wDelta=wData.length?wLast-wData[0].משקל:0;
+  const bPace=pData.length?Math.min(...pData.map(d=>d.קצב)):0;
+  const avgPace=pData.length?(pData.reduce((a,d)=>a+d.קצב,0)/pData.length).toFixed(2):0;
+  const fmtP=p=>{const m=Math.floor(p),sc=Math.round((p-m)*60);return m+":"+String(sc).padStart(2,"0");};
+  const VIEWS=[{k:"weight",l:"💪 משקלים"},{k:"pace",l:"🏃 קצב ריצה"},{k:"load",l:"📅 עומס שבועי"}];
+  return h("div",null,
+    h(Card,{style:{padding:"12px 16px"},ch:[h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr 1fr 1fr",gap:8}},
+      [["🏋️",data.workouts.length,"אימונים"],["🏃",data.runs.length,"ריצות"],["📍",data.runs.reduce((a,r)=>a+(parseFloat(r.distance)||0),0).toFixed(1),'ק"מ'],["📆",new Set([...data.workouts.map(w=>w.date),...data.runs.map(r=>r.date)]).size,"ימים"]].map(([ic,v,l])=>
+        h("div",{key:l,style:{textAlign:"center"}},h("div",{style:{fontSize:13}},ic),h("div",{style:{fontSize:18,fontWeight:900,color:C.lime,lineHeight:1.1}},String(v)),h("div",{style:{fontSize:13,color:C.muted,marginTop:1}},l)))
+    )]}),
+    h("div",{style:{display:"flex",gap:6,marginBottom:11}},
+      VIEWS.map(v=>h("button",{key:v.k,onClick:()=>setView(v.k),style:{flex:1,background:view===v.k?C.cardB:C.card,border:`1px solid ${view===v.k?C.lime:C.border}`,color:view===v.k?C.lime:C.muted,borderRadius:9,padding:10,cursor:"pointer",fontSize:13,fontWeight:view===v.k?700:400}},v.l))),
+    view==="weight"&&h("div",null,
+      h(Card,{ch:[
+        h(CH,{key:"h",t:"💪 התקדמות משקל"}),
+        exNames.length>0?h("div",null,
+          h("div",{style:{display:"flex",gap:6,flexWrap:"wrap",margin:"10px 0 12px"}},exNames.map(n=>h(Chip,{key:n,on:selEx===n,t:n,onClick:()=>setSelEx(n)}))),
+          h("div",{key:"stats",style:{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:7,marginBottom:12}},
+            h(SBox,{label:"🏆 שיא",val:wPR+'ק"ג'}),h(SBox,{label:"📌 אחרון",val:wLast+'ק"ג'}),h(SBox,{label:"📈 שינוי",val:(wDelta>=0?"+":"")+wDelta.toFixed(1)+'ק"ג',color:wDelta>=0?C.lime:"#f97316"})),
+          h(LineChartSVG,{data:wData,dataKey:"משקל",color:C.lime})
+        ):h("p",{style:{color:C.muted,textAlign:"center",padding:"18px 0",fontSize:12}},"רשמי אימונים עם משקלים לראות גרף")
+      ]}),
+      h(Card,{ch:[
+        h(CH,{key:"h",t:"📋 יומן אימונים ("+data.workouts.length+")"}),
+        !data.workouts.length&&h("p",{key:"empty",style:{color:C.muted,textAlign:"center",padding:16,fontSize:12}},"עדיין אין אימונים"),
+        ...data.workouts.slice(0,6).map(w=>h("div",{key:w.id,style:{background:C.cardB,borderRadius:9,padding:10,marginBottom:8,marginTop:8}},
+          h("p",{style:{color:C.lime,fontWeight:700,fontSize:15,marginBottom:4}},w.date),
+          w.exercises.map((ex,i)=>h("div",{key:i,style:{display:"flex",justifyContent:"space-between",padding:"3px 0",borderBottom:`1px solid ${C.border}`}},
+            h("span",{style:{fontSize:13}},ex.name),h("span",{style:{fontSize:12,color:C.muted}},ex.sets+"×"+ex.reps+(ex.weight?" @ "+ex.weight+'ק"ג':""))))
+        ))
+      ]})
+    ),
+    view==="pace"&&h("div",null,
+      h(Card,{ch:[
+        h(CH,{key:"h",t:"🏃 קצב ריצה לאורך זמן"}),
+        pData.length>=2?h("div",null,
+          h("div",{key:"st",style:{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:7,margin:"10px 0 12px"}},
+            h(SBox,{label:"⚡ הכי מהיר",val:fmtP(bPace)}),h(SBox,{label:"📊 ממוצע",val:fmtP(parseFloat(avgPace))}),h(SBox,{label:"🏃 ריצות",val:data.runs.length})),
+          h("p",{key:"note",style:{fontSize:13,color:C.muted,marginBottom:7}},"* ציר Y הפוך — נמוך = מהיר יותר"),
+          h(LineChartSVG,{data:pData,dataKey:"קצב",reversed:true,tickFmt:v=>fmtP(v)})
+        ):h("p",{style:{color:C.muted,textAlign:"center",padding:"18px 0",fontSize:12}},"רשמי לפחות 2 ריצות עם מרחק וזמן")
+      ]}),
+      h(Card,{ch:[
+        h(CH,{key:"h",t:"📋 יומן ריצות ("+data.runs.length+")"}),
+        !data.runs.length&&h("p",{key:"empty",style:{color:C.muted,textAlign:"center",padding:16,fontSize:12}},"עדיין אין ריצות"),
+        ...data.runs.slice(0,6).map(r=>h("div",{key:r.id,style:{background:C.cardB,borderRadius:9,padding:10,marginBottom:8,marginTop:8}},
+          h("p",{style:{color:C.lime,fontWeight:700,fontSize:15,marginBottom:3}},r.date),
+          h("div",{style:{display:"flex",gap:12,flexWrap:"wrap"}},
+            r.distance&&h("span",{key:"d",style:{fontSize:13}},"📍 "+r.distance+' ק"מ'),
+            r.duration&&h("span",{key:"t",style:{fontSize:13,color:C.muted}},"⏱ "+r.duration),
+            (r.distance&&r.duration)?h("span",{key:"p",style:{fontSize:13,color:C.lime}},(()=>{const p=r.duration.split(":").map(Number),m=p.length===2?p[0]+p[1]/60:p[0];return "⚡ "+fmtP(m/parseFloat(r.distance));})()) :null),
+          r.notes&&h("p",{style:{fontSize:12,color:C.muted,marginTop:3}},r.notes)))
+      ]})
+    ),
+    view==="load"&&h(Card,{ch:[
+      h(CH,{key:"h",t:"📅 עומס שבועי"}),
+      wkData.length?h("div",null,
+        (()=>{const tots=wkData.map(w=>w.כוח+w.ריצות),best=Math.max(...tots),avg=(tots.reduce((a,b)=>a+b,0)/tots.length).toFixed(1);let streak=0;for(let i=wkData.length-1;i>=0;i--){if(wkData[i].כוח+wkData[i].ריצות>0)streak++;else break;}
+        return h("div",{key:"st",style:{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:7,margin:"10px 0 14px"}},
+          h(SBox,{label:"🔥 שבוע עמוס",val:best+" אימונים"}),h(SBox,{label:"📊 ממוצע",val:avg+"/שבוע"}),h(SBox,{label:"⛓ רצף",val:streak+" שבועות"}));})(),
+        h(BarChartSVG,{key:"chart",data:wkData})
+      ):h("p",{style:{color:C.muted,textAlign:"center",padding:"18px 0",fontSize:12}},"התחילי לרשום אימונים לראות עומס שבועי")
+    ]})
+  );
+}
+
+// ── CoreTab ───────────────────────────────────────────────────────────────────
+const CORE_F=[
+  {name:"פלאנק מלא",sets:"3",reps:"30-45 שנ'",tip:"גב ישר, בטן מכווצת, אל תרים את האגן",url:"ASdvSNKKEvY",yt:true},
+  {name:"פלאנק צד",sets:"3",reps:"20-30 שנ' לכל צד",tip:"שמרי על קו ישר מהרגל לכתף",url:"_rdfjFSFKMY",yt:true},
+  {name:"Dead Bug",sets:"3",reps:"8-10 לכל צד",tip:"הגב התחתון צמוד לרצפה לאורך כל התרגיל — מצוין לגב!",url:"4XLEnwUr1d8",yt:true},
+  {name:"Bird Dog",sets:"3",reps:"10 לכל צד",tip:"הרחיבי זרוע ורגל נגדית בו-זמנית, גב ישר",url:"wiFNA3sqjCA",yt:true},
+  {name:"Glute Bridge",sets:"3",reps:"15",tip:"מחזק ישכן ובטן תחתונה, ידידותי לגב",url:"8bbE64NuDmI",yt:true},
+  {name:"הליכת פלאנק (Plank Walk)",sets:"3",reps:"8 לכל כיוון",tip:"עלי ורדי בין פלאנק גבוה לנמוך בשליטה",url:"5V-RJMU8GY4",yt:true},
+  {name:"Hollow Hold",sets:"3",reps:"20-30 שנ'",tip:"גב תחתון מודבק לרצפה, רגליים מועלות קלות",url:"LlDNef_Ztsc",yt:true},
+  {name:"Crunch (ירכיים כפופות)",sets:"3",reps:"15",tip:"אל תמשכי את הצוואר — הרימי רק את הכתפיים",url:"Xyd_fa5zoEU",yt:true},
+];
+const CORE_M=[
+  {name:"פלאנק מלא",sets:"4",reps:"45-60 שנ'",tip:"גב ישר, בטן מכווצת. כוון לדקה שלמה",url:"ASdvSNKKEvY",yt:true},
+  {name:"פלאנק צד",sets:"3",reps:"30-40 שנ' לכל צד",tip:"שמור על קו ישר מהרגל לכתף",url:"_rdfjFSFKMY",yt:true},
+  {name:"Dead Bug",sets:"3",reps:"10 לכל צד",tip:"גב תחתון צמוד לרצפה — חיוני! מגן על הגב",url:"4XLEnwUr1d8",yt:true},
+  {name:"Bird Dog",sets:"3",reps:"12 לכל צד",tip:"תנועה איטית ומבוקרת, מחזק יציבות מותנית",url:"wiFNA3sqjCA",yt:true},
+  {name:"Pallof Press",sets:"3",reps:"12 לכל צד",tip:"תרגיל ליבה אנטי-רוטציה מעולה — עם גומייה או כבל",url:"AKOjCB6XUFI",yt:true},
+  {name:"Hollow Rock",sets:"3",reps:"20",tip:"גרסה מתקדמת של Hollow Hold — נדנוד תוך שמירה על עיגול",url:"LlDNef_Ztsc",yt:true},
+  {name:"Mountain Climber",sets:"3",reps:"30 שנ'",tip:"קצב גבוה + ליבה מכווץ — גם קרדיו וגם ליבה",url:"nmwgirgXLYM",yt:true},
+  {name:"L-Sit (על הרצפה)",sets:"3",reps:"10-20 שנ'",tip:"ידיים לצדי הגוף, הרם את הירכיים — ליבה עמוק",url:"IUZJoO8Xtow",yt:true},
+];
+function CoreTab({gender}){
+  const [active,setActive]=useState(null);
+  const exs=gender==="female"?CORE_F:CORE_M;
+  const getYtId=url=>{if(!url)return null;const m=url.match(/(?:youtu\.be\/|v=)([^&?/]+)/);return m?m[1]:null;};
+  return h("div",null,
+    h(Card,{ch:[
+      h(CH,{key:"h",t:gender==="female"?"🌸 אימון Core לנשים":"💪 אימון Core לגברים"}),
+      h(CSub,{key:"s",t:"תרגילים שמחזקים את הליבה מבלי להעמיס על הגב התחתון"}),
+      h("div",{key:"tip",style:{background:"#0a1e0a",border:`1px solid ${C.limeD}`,borderRadius:10,padding:"10px 13px",marginBottom:14}},
+        h("p",{style:{fontSize:16,color:C.lime,fontWeight:700,marginBottom:3}},"💡 עיקרון מרכזי"),
+        h("p",{style:{fontSize:13,color:C.muted}},gender==="female"
+          ?"דגש על רצפת האגן, יציבות ולא כוח. הימנעי מ-Sit-Ups קלאסיים — הם מכאיבים לגב ופחות יעילים."
+          :"דגש על יציבות מותנית ואנטי-רוטציה. הימנע מ-Sit-Ups קלאסיים — Dead Bug ו-Bird Dog עדיפים בהרבה.")),
+      ...exs.map((ex,i)=>h("div",{key:i,style:{background:C.cardB,border:`1px solid ${C.border}`,borderRadius:11,padding:12,marginBottom:9}},
+        h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:5}},
+          h("div",null,
+            h("p",{style:{fontWeight:700,fontSize:15}},ex.name),
+            h("p",{style:{fontSize:13,color:C.lime}},ex.sets+" סטים × "+ex.reps)),
+          ex.url&&h("a",{href:ex.yt?"https://www.youtube.com/watch?v="+ex.url:ex.url,target:"_blank",rel:"noopener noreferrer",
+            style:{background:C.limeD,color:C.lime,borderRadius:7,padding:"4px 9px",fontSize:15,fontWeight:700,textDecoration:"none",flexShrink:0}},"▶ סרטון")),
+        h("p",{style:{fontSize:12,color:C.muted,marginTop:3}},"💡 "+ex.tip),
+        active===i&&ex.yt&&h("div",{key:"v",style:{position:"relative",paddingBottom:"56.25%",height:0,overflow:"hidden",borderRadius:9,marginTop:9}},
+          h("iframe",{src:"https://www.youtube.com/embed/"+ex.url+"?rel=0",style:{position:"absolute",top:0,right:0,width:"100%",height:"100%",border:"none",borderRadius:9},allowFullScreen:true})),
+        ex.yt&&h("button",{onClick:()=>setActive(active===i?null:i),
+          style:{background:"transparent",border:"none",color:C.muted,fontSize:12,cursor:"pointer",marginTop:4,padding:0}},active===i?"▲ סגור סרטון":"▼ צפה כאן")
+      ))
+    ]})
+  );
+}
+
+// ── GuidanceTab ───────────────────────────────────────────────────────────────
+function GuidanceTab(){
+  const [active,setActive]=useState(null);
+  return h(Card,{ch:[
+    h(CH,{key:"h",t:"🎓 סרטי הדרכה"}),
+    h(CSub,{key:"s",t:"לחצי על תרגיל לצפייה בטכניקה הנכונה"}),
+    h("div",{key:"grid",style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(95px,1fr))",gap:8,marginBottom:12}},
+      Object.entries(VIDS).map(([name])=>h("button",{key:name,onClick:()=>setActive(active===name?null:name),
+        style:{background:active===name?"#0a1e0a":C.cardB,border:`1px solid ${active===name?C.lime:C.border}`,borderRadius:10,padding:"12px 8px",cursor:"pointer",textAlign:"center",color:C.text,transition:"all .15s"}},
+        h("div",{style:{fontSize:20,marginBottom:4,color:C.lime}},"▶"),h("span",{style:{fontSize:13,fontWeight:600}},name)))),
+    active&&h("div",{key:"vid"},
+      h("h3",{style:{color:C.lime,marginBottom:9}},active),
+      h("div",{style:{position:"relative",paddingBottom:"56.25%",height:0,overflow:"hidden",borderRadius:11}},
+        h("iframe",{src:"https://www.youtube.com/embed/"+VIDS[active]+"?rel=0",title:active,
+          style:{position:"absolute",top:0,right:0,width:"100%",height:"100%",border:"none",borderRadius:11},allowFullScreen:true})),
+      h("a",{href:"https://www.youtube.com/watch?v="+VIDS[active],target:"_blank",rel:"noopener noreferrer",
+        style:{display:"block",marginTop:8,color:C.lime,textDecoration:"none",fontSize:13,textAlign:"center"}},"📺 פתח ב-YouTube"))
+  ]});
+}
+
+// ── Root App ──────────────────────────────────────────────────────────────────
+function App(){
+  const [tab,setTab]=useState(0);
+  const [data,setData]=useState(()=>load()||DEF);
+  const [saving,setSaving]=useState(false);
+  const persist=nd=>{setData(nd);save(nd);setSaving(true);setTimeout(()=>setSaving(false),800);};
+  const gender=data.profile?.gender||"female";
+  const TABS=["👤 פרופיל","📋 התוכנית","🏋️ אימון","🏃 ריצה","🔥 Core","📊 היסטוריה","🎓 הדרכה"];
+  return h("div",{dir:"rtl",style:{minHeight:"100vh",background:C.bg,color:C.text}},
+    h("header",{style:{background:C.card,borderBottom:`1px solid ${C.border}`,position:"sticky",top:0,zIndex:100,boxShadow:"0 4px 24px #000c"}},
+      h("div",{style:{maxWidth:860,margin:"0 auto",padding:"10px 16px",display:"flex",justifyContent:"space-between",alignItems:"center"}},
+        h("div",null,
+          h("h1",{style:{fontSize:20,fontWeight:900,color:C.lime,letterSpacing:-1}},"⚡ FitTrack Pro"),
+          h("p",{style:{fontSize:13,color:C.muted}},"תוכנית אימון אישית חכמה")),
+        h("div",{style:{display:"flex",gap:8,alignItems:"center"}},
+          saving&&h("span",{key:"sv",style:{background:C.limeD,color:C.lime,fontSize:15,padding:"4px 10px",borderRadius:20,fontWeight:700,border:`1px solid ${C.lime}`}},"✓ נשמר"),
+          data.profile&&h("div",{key:"bmi",style:{background:C.cardB,border:`1px solid ${C.border}`,color:C.muted,fontSize:12,padding:"4px 10px",borderRadius:20}},"BMI "+(data.profile.weight/((data.profile.height/100)**2)).toFixed(1)))),
+      h("nav",{style:{maxWidth:860,margin:"0 auto",padding:"0 8px 8px",display:"flex",gap:2,overflowX:"auto",WebkitOverflowScrolling:"touch"}},
+        TABS.map((t,i)=>h("button",{key:i,style:{flex:"1 1 auto",minWidth:0,background:i===tab?C.cardB:"transparent",border:"none",color:i===tab?C.lime:C.muted,padding:"8px 3px",cursor:"pointer",borderRadius:8,fontSize:11,whiteSpace:"nowrap",fontWeight:i===tab?700:400,transition:"all .15s"},onClick:()=>setTab(i)},t)))),
+    h("main",{style:{maxWidth:860,margin:"0 auto",padding:"16px 14px 100px"}},
+      tab===0&&h(ProfileTab,{data,persist,go:()=>setTab(1)}),
+      tab===1&&h(PlanTab,{data,persist}),
+      tab===2&&h(WorkoutTab,{data,persist}),
+      tab===3&&h(RunTab,{data,persist}),
+      tab===4&&h(CoreTab,{gender}),
+      tab===5&&h(HistoryTab,{data}),
+      tab===6&&h(GuidanceTab,null)));
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(h(App,null));
+</script>
+</body>
+</html>
